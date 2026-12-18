@@ -15,6 +15,7 @@ const routes = [
 export default function Manuscript({ children }) {
   const pathname = usePathname();
   const isTravel = pathname === '/travel';
+  const usesManuscript = !isTravel && pathname !== '/danielle';
   const [isReady, setIsReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const rendererRef = useRef(null);
@@ -33,7 +34,7 @@ export default function Manuscript({ children }) {
   }, [navOpen]);
 
   useEffect(() => {
-    if (isTravel) {
+    if (!usesManuscript) {
       rendererRef.current?.setRendererActive(false);
       return;
     }
@@ -43,7 +44,7 @@ export default function Manuscript({ children }) {
     };
 
     window.addEventListener('manuscript-ready', onReady, { once: true });
-    // Travel has its own DOM gallery and never boots the manuscript renderer.
+    // Routes that draw their own scene leave this renderer asleep.
     import('@/lib/renderer.js').then(renderer => {
       rendererRef.current = renderer;
       renderer.setRendererActive(!cancelled);
@@ -54,15 +55,15 @@ export default function Manuscript({ children }) {
       rendererRef.current?.setRendererActive(false);
       window.removeEventListener('manuscript-ready', onReady);
     };
-  }, [isTravel]);
+  }, [usesManuscript]);
 
   return (
     <>
       {children}
-      <div className={`loading-overlay${isReady || isTravel ? ' loading-overlay--complete' : ''}`} aria-hidden={isReady || isTravel}>
-        {!isReady && !isTravel && <LoadingState />}
+      <div className={`loading-overlay${isReady || !usesManuscript ? ' loading-overlay--complete' : ''}`} aria-hidden={isReady || !usesManuscript}>
+        {!isReady && usesManuscript && <LoadingState />}
       </div>
-      <canvas id="manuscript" hidden={isTravel} />
+      <canvas id="manuscript" hidden={!usesManuscript} />
       <button className="nav-toggle" aria-label={navOpen ? 'Close menu' : 'Open menu'} aria-expanded={navOpen} aria-controls="section-nav" onClick={() => setNavOpen(open => !open)}><span /><span /><span /></button>
       <div className="nav-scrim" onClick={() => setNavOpen(false)} />
       <nav className="section-nav" id="section-nav"><div className="nav-links">
@@ -73,7 +74,7 @@ export default function Manuscript({ children }) {
         <a href="https://www.linkedin.com/in/MihirSharma15" target="_blank" rel="noopener">LinkedIn</a>
         <a href="https://x.com/mihirsharma2005" target="_blank" rel="noopener">X</a>
       </nav>
-      <div className="scroll-spacer" aria-hidden="true" hidden={isTravel} />
+      <div className="scroll-spacer" aria-hidden="true" hidden={!usesManuscript} />
     </>
   );
 }
