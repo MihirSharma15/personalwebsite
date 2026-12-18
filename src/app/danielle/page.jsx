@@ -2,7 +2,7 @@ import RunningDog from './RunningDog';
 
 export const metadata = {
   title: 'Danielle',
-  description: 'A rotating 3D dog drawn in ASCII, running in place.'
+  description: 'A running 3D dog drawn with ever-changing ASCII digits.'
 };
 
 export default function DaniellePage() {

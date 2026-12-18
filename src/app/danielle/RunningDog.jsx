@@ -12,7 +12,7 @@ export default function RunningDog() {
   return (
     <main className={styles.stage}>
       <canvas ref={canvas} tabIndex={0} role="img"
-        aria-label="A rotating ASCII dog running in place. Use the arrow keys to change the view and space to pause or resume."
+        aria-label="A rotating dog made of changing ASCII digits runs in place. Use the arrow keys to change the view and space to pause or resume."
       />
     </main>
   );

@@ -13,7 +13,7 @@ export function createScene(canvas) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let yaw = startingYaw(canvas);
   let pitch = initialPitch;
-  let phase = 0;
+  let elapsedMs = 0;
   let paused = motion.matches;
   let drag;
   let frame;
@@ -25,11 +25,12 @@ export function createScene(canvas) {
     if (!paused && previousTime != null) {
       const dt = Math.min(now - previousTime, 50);
       if (!drag) yaw += 2 * Math.PI * dt / orbitMs;
-      // The tail sways once every two strides.
-      phase = (phase + dt / strideMs) % 2;
+      elapsedMs += dt;
     }
     previousTime = now;
-    print(phase, yaw, pitch);
+    // The tail sways once every two strides.
+    const phase = (elapsedMs / strideMs) % 2;
+    print(phase, yaw, pitch, elapsedMs);
     if (!paused) requestFrame();
   }
 

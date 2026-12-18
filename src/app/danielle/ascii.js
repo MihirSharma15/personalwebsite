@@ -38,24 +38,28 @@ function fillTriangle(depth, parts, width, height, part, a, b, c) {
   }
 }
 
-const ramp = ' ..,:;~-=+!*/rxovuwW0%MB#&@@';
+const digits = '0123456789';
 const inks = ['#241609', '#bd321d', '#df5c48', '#76624b', '#b27218'];
 
-// Preprint the type once per resize to keep per-frame work independent of DPR.
+// Store three weights of each digit so the lighting can stay steady as the numbers change.
 function makeType(w, h) {
   const sheet = document.createElement('canvas');
-  sheet.width = w * ramp.length;
+  sheet.width = w * digits.length * 3;
   sheet.height = h * inks.length;
   const ctx = sheet.getContext('2d');
-  ctx.font = `bold ${w * 1.65}px "Courier New", monospace`;
-  ctx.textBaseline = 'middle';
+  ctx.lineWidth = w * .085;
+  ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
   inks.forEach((ink, row) => {
-    ctx.fillStyle = ink;
-    for (let n = 0; n < ramp.length; n++) {
-      const x = w * (n + .5), y = h * (row + .52);
-      ctx.fillText(ramp[n], x, y);
-      if (n >= ramp.length - 6) ctx.fillText(ramp[n], x + w * .09, y);
+    ctx.fillStyle = ctx.strokeStyle = ink;
+    for (let weight = 0; weight < 3; weight++) {
+      ctx.font = `${weight ? 'bold' : 'normal'} ${w * 1.56}px "Courier New", monospace`;
+      const y = row * h + round(h * .86);
+      for (let n = 0; n < digits.length; n++) {
+        const x = w * (weight * digits.length + n + .5);
+        ctx.fillText(digits[n], x, y);
+        if (weight === 2) ctx.strokeText(digits[n], x, y);
+      }
     }
   });
   return sheet;
@@ -70,7 +74,7 @@ export function createPrinter(canvas) {
   canvas.height = round(height * ratio);
 
   // Use fewer, larger characters on small displays to keep each glyph legible.
-  const size = max(2, min(width / 135, height / 82, max(4, width / 214, height / 145)));
+  const size = max(2, min(width / 108, height / 70, max(5, width / 180, height / 120)));
   const w = max(2, round(size * ratio));
   const h = round(w * 1.45);
   const sheet = makeType(w, h);
@@ -80,13 +84,21 @@ export function createPrinter(canvas) {
   const parts = new Array(depth.length);
   const grain = Float32Array.from(depth, () => Math.random());
 
+  // Each cell has its own starting digit and refresh time. Staggering the
+  // changes keeps the whole dog from flashing at once.
+  const offsets = Float32Array.from(depth, () => Math.random() * digits.length);
+  let tick = 0;
+
   function print(x, y, value, ink = 0) {
-    const char = round(max(0, min(1, value)) * (ramp.length - 1));
-    ctx.globalAlpha = min(1, value * 1.55 + .16);
+    const digit = Math.floor(offsets[y * cols + x] + tick) % digits.length;
+    const weight = value < .38 ? 0 : value < .8 ? 1 : 2;
+    const char = weight * digits.length + digit;
+    ctx.globalAlpha = ink === 3 ? value * .76 : min(1, .035 + value * 1.14);
     ctx.drawImage(sheet, w * char, h * ink, w, h, x * w, y * h, w, h);
   }
 
-  return (phase, yaw, pitch) => {
+  return (phase, yaw, pitch, elapsedMs) => {
+    tick = elapsedMs / 240;
     const cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
     // Ease the change in framing as the rotating dog passes through a head-on view.
     const halfWidth = hypot(180 * cy, 14 * sy) + 42 * abs(sy);
