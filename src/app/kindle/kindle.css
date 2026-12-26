@@ -207,6 +207,9 @@
 .bl-next-step { width: min(100%, 310px); animation: bl-in .22s var(--ease); }
 .bl-next-step .bl-action { width: 100%; padding: 8px 16px; }
 .bl-next-step .bl-new-tab { width: 16px; height: 16px; margin-left: -4px; }
+.bl-source { margin-top: 9px; color: var(--muted); font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+.bl-source b { color: var(--ink); font-weight: 700; }
+.bl-delivery .bl-next-step:has(.bl-source) + [role=status] { margin-top: 5px; }
 .bl-next-step:empty, .bl-delivery [role=status]:empty { display: none; }
 .bl .bl-action:is(:disabled, [aria-disabled=true]) { background: #e5e6e2; color: #595f59; }
 .bl-send-notice {

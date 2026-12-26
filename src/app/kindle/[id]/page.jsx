@@ -59,9 +59,9 @@ function EpubHelp({ author, href, importing, retryable, onOpen, onPick }) {
 function Delivery({ book, setKindleUrl }) {
   const { setup, showSetup, closeSetup, bookActions, setSetup } = useContext(LibraryContext);
   const [state, setState] = useState('checking');
-  const [file, setFile] = useState(null);
+  const [copy, setCopy] = useState(null);
+  const { file, localFile, source } = copy || {};
   const [report, setReport] = useState(null);
-  const [localFile, setLocalFile] = useState(false);
   const [shareResult, setShareResult] = useState(null);
   const [error, setError] = useState('');
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -94,7 +94,7 @@ function Delivery({ book, setKindleUrl }) {
     };
   }, [noticeOpen, state, canSend, error]);
 
-  const inspect = useCallback(async (blob, local, signal) => {
+  const inspect = useCallback(async (blob, { local = false, source, signal }) => {
     const { inspectLocalEpub, MAX_LOCAL_EPUB_BYTES } = await import('@/lib/kindle/local-epub');
     if (signal?.aborted) return;
     if (blob.size > MAX_LOCAL_EPUB_BYTES) return setState('large');
@@ -105,8 +105,11 @@ function Delivery({ book, setKindleUrl }) {
     if (signal?.aborted) return;
     setReport(result);
     if (result.level === 'invalid' || result.level === 'incomplete') return setState(result.level);
-    setLocalFile(local);
-    setFile(new File([blob], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }));
+    setCopy({
+      file: new File([blob], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }),
+      localFile: local,
+      source: local ? 'Your device' : source || 'Unknown'
+    });
     setState('ready');
   }, [book]);
 
@@ -116,13 +119,13 @@ function Delivery({ book, setKindleUrl }) {
     if (signal.aborted) return;
     const length = response.headers.get('x-book-length');
     if (!blob.size || (length && blob.size !== Number(length))) throw new Error();
-    await inspect(blob, false, signal);
+    await inspect(blob, { source: response.headers.get('x-book-source')?.trim(), signal });
   }, [inspect]);
 
   useEffect(() => {
     if (!file || state === 'sending') return;
     const timer = setTimeout(() => {
-      setFile(null);
+      setCopy(null);
       setReport(null);
       setShareResult(null);
       setError('');
@@ -188,11 +191,11 @@ function Delivery({ book, setKindleUrl }) {
     setNoticeOpen(false);
     setError('');
     setReport(null);
-    setFile(null);
+    setCopy(null);
     setShareResult(null);
     setState('validating');
     try {
-      await inspect(upload, true);
+      await inspect(upload, { local: true });
     } catch { setState('readFailed'); }
   }
 
@@ -228,7 +231,7 @@ function Delivery({ book, setKindleUrl }) {
       }
       const result = await response.json();
       if (!response.ok || !result.sent) throw new Error(result.error);
-      setFile(null);
+      setCopy(null);
       setReport(null);
       setState('sent');
     } catch {
@@ -283,19 +286,21 @@ function Delivery({ book, setKindleUrl }) {
             <FolderOpen /> {state === 'returning' ? 'Choose EPUB' : 'Choose another EPUB'}
           </button>
         ) : step === 'amazon' ? (
-          <a className="bl-action" href={amazon} target="_blank" rel="noopener noreferrer">
+          <a className="bl-action" href={amazon} target="_blank" rel="noopener noreferrer" aria-describedby="bl-epub-source">
             <Send /> Send to Kindle <ArrowUpRight className="bl-new-tab" aria-hidden="true" />
           </a>
         ) : step === 'save' ? (
-          <button type="button" className="bl-action" onClick={download}><Download /> Save EPUB</button>
+          <button type="button" className="bl-action" onClick={download} aria-describedby="bl-epub-source"><Download /> Save EPUB</button>
         ) : state !== 'sent' && (
           <button type="button" className="bl-action" aria-disabled={!canSend}
+            aria-describedby={file ? 'bl-epub-source' : undefined}
             disabled={state === 'sending' || checking} onClick={send}>
             {checking || state === 'sending' ? <><LoaderCircle className="bl-spin"/> {{
               checking: 'Checking availability…', validating: 'Checking your EPUB…', sending: 'Sending…'
             }[state]}</> : <><Send /> Send to Kindle</>}
           </button>
         )}
+        {file && <p className="bl-source" id="bl-epub-source">Source <span aria-hidden="true">·</span> <b>{source}</b></p>}
       </div>
       {noticeOpen && (!canSend || error) && <div className="bl-send-notice bl-enter">
         <CircleAlert size={20} aria-hidden="true" />
