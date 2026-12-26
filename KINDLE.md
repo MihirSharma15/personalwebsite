@@ -4,9 +4,9 @@ JijaReads can share an EPUB with the Kindle app on a phone or send it as an emai
 
 ## Phone sharing on Vercel
 
-Set a random 12–128 character `KINDLE_ACCESS_CODE` as a sensitive server environment variable and redeploy. A code alone enables phone sharing. Set `KINDLE_WEB_LISTINGS=1` to check signed-out listing metadata on a Node.js host without the optional Python connector. Only paired readers trigger that check. Downloads and browser verification stay in the reader's tab.
+Phone sharing needs no setup code or pairing cookie. Anyone with the unlisted link can share a checked EPUB to their own device. Leave `KINDLE_ACCESS_CODE` unset for this mode. A standalone code from an older deployment is ignored. Set `KINDLE_WEB_LISTINGS=1` to enable signed-out listing metadata checks. Downloads and browser verification stay in the reader’s tab.
 
-Install the Kindle app and sign in with the same Amazon account registered on the Kindle. Open `/kindle` in the phone's regular browser, tap **My Kindle**, paste the code and tap **Connect Kindle**, then **Done**. Search for a book and tap **Send to Kindle** when available. Choose **Kindle** in the share menu, turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi.
+Install the Kindle app and sign in with the same Amazon account registered on the Kindle. Open `/kindle` on the phone, search for a book and tap **Send to Kindle** when available. Choose **Kindle** in the share menu, turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi. **My Kindle** shows instructions and lets the reader choose a file from a book page.
 
 ## Optional email delivery
 
@@ -29,7 +29,7 @@ Install the Kindle app and sign in with the same Amazon account registered on th
 
 Open `/kindle` and search by title, author or ISBN. Search includes print titles and protected editions. EPUB availability has no effect on ranking. Tap **Show more books** to see further matches from Open Library when available. Returning from a book keeps your place in the results.
 
-Open a book to check your paired collection and the public sources. To try a free book, search for John Green’s *Zombicorns* or Laika Wallace’s *Whisper in the Woods*.
+Open a book to check the public sources and any paired private collection. To try a free book, search for John Green’s *Zombicorns* or Laika Wallace’s *Whisper in the Woods*.
 
 JijaReads checks each EPUB in your browser before enabling delivery, whether the app found it or you chose it yourself. Tap the result above the button to review the evidence when available.
 
@@ -44,7 +44,7 @@ If a source didn’t respond, tap **Check again** to retry or **Choose your own 
 1. **Download EPUB** means the catalog listed a matching edition. **Find EPUB** means the search needs your browser or availability is still unknown. Either opens Z-Library in a new tab. The link goes to the book page when available or to a search with the title and author filled in.
 2. Complete any verification in that tab. Check the author and format. If the site offers an EPUB you have permission to download, save it to Downloads.
 3. Return to JijaReads and tap **Choose EPUB**. The browser checks the file’s title, author, structure and reading order locally. You can also start with an existing DRM-free file from **How it works** or **My Kindle**. If there’s no match or the provider reports a limit, tap the grey button for details or choose your own file.
-4. Tap **Send to Kindle** and enter the pairing code if asked. On a phone, choose Kindle in the share menu and confirm. If Kindle is missing, close the share menu to see the Amazon option. On Amazon’s upload page, choose the same file. For a copy retrieved by JijaReads, **Save EPUB** appears first when a browser upload is necessary.
+4. Tap **Send to Kindle**. On a phone, choose Kindle in the share menu and confirm. If Kindle is missing, close the share menu to see the Amazon option. On Amazon’s upload page, choose the same file. For a copy retrieved by JijaReads, **Save EPUB** appears first when a browser upload is necessary.
 
 Connect the Kindle to Wi-Fi and sync it. For email delivery, **Sent to Amazon** means the mail server accepted the attachment. Amazon may still ask for verification or decline a file. Check the email inbox if the book doesn't appear.
 
@@ -52,7 +52,7 @@ The file check reads the title and author inside the EPUB. It recognizes separat
 
 For John Green’s [The Anthropocene Reviewed](https://www.penguinrandomhouse.com/books/672554/the-anthropocene-reviewed-by-john-green/9780525555223/), both the short title and the subtitle *Essays on a Human-Centered Planet* match the same book. The stable path is `/kindle/gr-55145261`. The [Amazon Kindle edition](https://www.amazon.com/dp/B08GJVLGGX) is a separate purchase. A store link alone never enables delivery.
 
-Pairing lasts 180 days in the same browser. Clear the site's cookies to forget this browser, or change `KINDLE_ACCESS_CODE` and redeploy to revoke all pairings. For an internet-facing deployment, add rate limits to POST requests on `/api/kindle/setup` and `/api/kindle/send` at the host. The app's failed-code counter is local to each running process.
+For optional email delivery or private sources, pairing lasts 180 days in the same browser. Clear the site's cookies to forget this browser, or change `KINDLE_ACCESS_CODE` and redeploy to revoke all pairings. For an internet-facing deployment, add rate limits to POST requests on `/api/kindle/setup` and `/api/kindle/send` at the host. The app's failed-code counter is local to each running process.
 
 The app's email route accepts unprotected EPUBs up to 4,000,000 bytes to fit within serverless upload limits. For larger local files up to 25,000,000 bytes, or when email is unconfigured, supported phones open the share sheet. Select the Kindle app and confirm there. [Amazon's Send to Kindle page](https://www.amazon.com/sendtokindle) also accepts direct uploads. The app processes attachments in memory. The email provider and Amazon may retain copies under their own policies.
 

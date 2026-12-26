@@ -21,8 +21,14 @@ export function personalBooks() {
   }
 }
 
-// A phone can pair without SMTP. Bind private catalog access to that
-// account so a personal-only pairing cannot start spending downloads.
+// Device sharing uses the reader's own Kindle app. It never authorizes
+// a server-side delivery, personal collection or metered download.
+export function deviceSharingOnly(source = privateSource()) {
+  return !source && !process.env.KINDLE_EPUB_SOURCES && !process.env.KINDLE_EMAIL && !process.env.SMTP_HOST;
+}
+
+// Only protected services can issue a pairing cookie. Bind private
+// catalog access to the account so another pairing cannot spend downloads.
 export function readerConfig(source = privateSource()) {
   const mail = deliveryConfig();
   if (mail) return mail;
@@ -31,10 +37,7 @@ export function readerConfig(source = privateSource()) {
   if (source?.guest) return { code, pass: code, to: 'guest:' + source.url, shareOnly: true };
   if (source) return { code, pass: source.cookie, to: 'catalog:' + source.url, shareOnly: true };
   if (personalBooks().length) return { code, pass: code, to: 'personal-books', shareOnly: true };
-  if (process.env.KINDLE_EPUB_SOURCES || process.env.KINDLE_EMAIL || process.env.SMTP_HOST) return null;
-  // A code alone pairs a browser for phone sharing. Its cookie never
-  // authorizes a later private collection, account or email configuration.
-  return { code, pass: code, to: 'phone-share', shareOnly: true };
+  return null;
 }
 
 export async function readPersonalBook(entry, signal) {

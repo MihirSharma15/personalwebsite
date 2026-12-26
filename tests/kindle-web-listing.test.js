@@ -74,7 +74,7 @@ function request(endpoint, body, cookie = '') {
   });
 }
 
-test('only paired opt-in handoffs after existing sources can make a web listing request', async t => {
+test('device sharing can check public metadata without pairing while private collections stay protected', async t => {
   const code = 'test-web-pairing-code';
   delete process.env.SMTP_PASS;
   delete process.env.SMTP_HOST;
@@ -82,7 +82,7 @@ test('only paired opt-in handoffs after existing sources can make a web listing 
   delete process.env.KINDLE_LOCALSHELF_GUEST;
   delete process.env.ZLIBRARY_API_URL;
   delete process.env.KINDLE_EPUB_SOURCES;
-  process.env.KINDLE_ACCESS_CODE = code;
+  delete process.env.KINDLE_ACCESS_CODE;
   process.env.KINDLE_WEB_LISTINGS = '1';
   const service = t.mock.method(globalThis, 'fetch', async url => {
     if (url === search) return html(card);
@@ -93,26 +93,25 @@ test('only paired opt-in handoffs after existing sources can make a web listing 
   const read = (cookie, options) => lookup(request('epub', {
     ...book, includeEdition: true, includeHandoff: true, ...options
   }, cookie));
-  assert.equal((await (await read('')).json()).handoff.state, 'search');
-  const paired = await pair(request('setup', { code }));
-  assert.equal(paired.status, 200);
-  const cookie = paired.headers.get('set-cookie').split(';')[0];
-  await read(cookie, { includeHandoff: false });
+  await read('', { includeHandoff: false });
   assert.equal(checks(), 0);
-  assert.equal((await (await read(cookie)).json()).handoff.state, 'matched');
+  assert.equal((await (await read('')).json()).handoff.state, 'matched');
   assert.equal(checks(), 1);
   service.mock.mockImplementationOnce(async () => html('Temporary outage', 503));
-  const outage = await (await read(cookie, { title: 'Of Mice and Men', author: 'John Steinbeck' })).json();
+  const outage = await (await read('', { title: 'Of Mice and Men', author: 'John Steinbeck' })).json();
   assert.equal(outage.incomplete, true);
   assert.equal(outage.found, false);
   assert.equal(checks(), 1, 'Do not start a guest search after an incomplete lookup');
+  process.env.KINDLE_ACCESS_CODE = code;
   process.env.KINDLE_EPUB_SOURCES = JSON.stringify([{ ...book, url: 'https://reader.invalid/book' }]);
+  assert.equal((await (await read('')).json()).handoff.state, 'search');
+  assert.equal(checks(), 1);
   const personal = await pair(request('setup', { code }));
   const personalCookie = personal.headers.get('set-cookie').split(';')[0];
   assert.equal((await read(personalCookie)).headers.get('x-book-source'), 'Personal collection');
   assert.equal(checks(), 1);
   delete process.env.KINDLE_EPUB_SOURCES;
   delete process.env.KINDLE_WEB_LISTINGS;
-  assert.equal((await (await read(cookie)).json()).handoff.state, 'search');
+  assert.equal((await (await read('')).json()).handoff.state, 'search');
   assert.equal(checks(), 1);
 });

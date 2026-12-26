@@ -16,7 +16,7 @@ const emailLimit = 4_000_000;
 
 function deliveryMethod(setup, file, localFile) {
   if (!setup || !file) return null;
-  if (setup.failed || setup.requiresCode) return 'setup';
+  if (setup.requiresCode && !setup.shareOnly) return 'setup';
   if (setup.configured && !setup.shareOnly && file.size <= emailLimit) return 'email';
   try {
     if (navigator.share && navigator.canShare?.({ files: [file] })) return 'share';
@@ -75,7 +75,7 @@ function Delivery({ book, setKindleUrl }) {
   const canSend = Boolean(file && setup && state === 'ready' &&
     (report?.level === 'likely' || report?.level === 'uncertain'));
   const method = canSend ? deliveryMethod(setup, file, localFile) : null;
-  const paired = setup == null ? null : Boolean(setup.configured && !setup.requiresCode);
+  const requiresCode = setup?.requiresCode;
 
   useEffect(() => {
     if (!noticeOpen) return;
@@ -136,7 +136,7 @@ function Delivery({ book, setKindleUrl }) {
 
   useEffect(() => {
     // After pairing, re-check an open book against the reader's collection.
-    if (file || inactive || paired === null) return;
+    if (file || inactive || requiresCode == null) return;
     const controller = new AbortController();
     async function prepare() {
       if (takeGuestReturn(book.id)) {
@@ -173,7 +173,7 @@ function Delivery({ book, setKindleUrl }) {
     }
     const start = setTimeout(prepare, 50);
     return () => { clearTimeout(start); controller.abort(); };
-  }, [book, file, retry, inactive, setKindleUrl, receive, paired]);
+  }, [book, file, retry, inactive, setKindleUrl, receive, requiresCode]);
 
   function openListing() {
     rememberGuestReturn(book.id);
@@ -310,7 +310,7 @@ function Delivery({ book, setKindleUrl }) {
       <div role="status" aria-live={error ? 'off' : 'polite'}>
         {(!noticeOpen && error) || ({
           expired: <>The temporary copy expired. <button onClick={() => setState('checking')}>Look again</button></>,
-          setup: setup?.failed ? 'Couldn’t check your setup. Refresh the page to try again.' : 'Ready to send. Have your setup code handy.',
+          setup: 'Connect your browser to send by email.',
           email: 'Ready to send',
           share: shareHint,
           discover: listing.state === 'verify'

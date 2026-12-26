@@ -33,16 +33,28 @@ beforeEach(() => {
   process.env.KINDLE_EPUB_SOURCES = JSON.stringify([source]);
 });
 
-test('a setup code alone enables phone sharing without granting private or email access', async () => {
+test('device sharing requires no code or cookie and never grants server access', async () => {
   delete process.env.KINDLE_EPUB_SOURCES;
-  const deviceStatus = cookie => status(new NextRequest(url + 'setup', { headers: { cookie } })).json();
-  assert.deepEqual(await deviceStatus(''), { configured: true, shareOnly: true, requiresCode: true });
+  for (const existingCode of [true, false]) {
+    if (!existingCode) delete process.env.KINDLE_ACCESS_CODE;
+    const response = status(new NextRequest(url + 'setup'));
+    assert.deepEqual(await response.json(), { configured: true, shareOnly: true, requiresCode: false });
+    assert.equal(response.headers.has('set-cookie'), false);
+    const attempt = await pair(request('setup', { code }));
+    assert.equal(attempt.status, 400);
+    assert.equal(attempt.headers.has('set-cookie'), false);
+    assert.equal((await send(request('send', {}))).status, 503);
+    assert.equal((await limited(request('limited', { ...book, action: 'use-one-download' }))).status, 401);
+  }
+});
+
+test('removing a setup code closes an existing private session', async t => {
   const cookie = await enroll();
-  assert.deepEqual(await deviceStatus(cookie), { configured: true, shareOnly: true, requiresCode: false });
-  assert.equal((await send(request('send', {}, cookie))).status, 503);
-  assert.equal((await limited(request('limited', { ...book, action: 'use-one-download' }, cookie))).status, 401);
-  process.env.KINDLE_EPUB_SOURCES = JSON.stringify([source]);
-  assert.equal((await deviceStatus(cookie)).requiresCode, true);
+  delete process.env.KINDLE_ACCESS_CODE;
+  const provider = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }));
+  assert.equal((await read(cookie)).status, 404);
+  assert.equal(provider.mock.callCount(), 0);
+  assert.equal((await pair(request('setup', { code }))).status, 503);
 });
 
 test('a paired phone can reopen a large verified source repeatedly without email or a stored copy', async t => {

@@ -75,27 +75,23 @@ function Setup({ setup, close, setSetup, bookActionsRef }) {
         <button className="bl-icon bl-close" aria-label="Close" onClick={() => dialog.current.close()}><X /></button>
         <Tablet size={32} />
         <h2 id="bl-device-title">My Kindle</h2>
-        {!setup ? <p>Checking your connection…</p> : setup.failed ?
-          <p>Couldn’t check your connection. Refresh the page to try again.</p> : !setup.configured ? <>
-          <p>One-tap delivery needs an approved email address and your Kindle’s setup code. Ask the site owner to finish setup first.</p>
-          <p>For now, save the EPUB and upload it to <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Amazon’s Send to Kindle</a>.</p>
-        </> : setup.requiresCode ? (
+        {!setup ? <p>Checking your connection…</p> : setup.requiresCode ? (
           <form onSubmit={pair}>
             <p>Enter your JijaReads setup code once to send books from this browser.</p>
             <input required type="password" name="code" autoComplete="off" placeholder="Setup code" aria-label="Setup code" maxLength={128}/>
             {message && <p role="alert">{message}</p>}
             <button className="bl-action" disabled={busy}>{busy ? 'Connecting…' : 'Connect Kindle'}</button>
           </form>
-        ) : setup.shareOnly ? <>
-          <p><Check size={18}/> This browser is paired.</p>
+        ) : setup.shareOnly || !setup.configured ? <>
           <p>Sign in to the Kindle app on your phone with the same Amazon account as your Kindle.</p>
           <p>Tap <b>Send to Kindle</b> on a ready book, choose <b>Kindle</b> in the share menu and confirm. Sync your Kindle over Wi-Fi.</p>
+          <p>On a computer, save the EPUB and upload it to <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Amazon’s Send to Kindle</a>.</p>
         </> : <>
           <p><Check size={18}/> This browser is ready to send books.</p>
           <p>Keep your Kindle connected to Wi-Fi. Amazon may ask you to confirm delivery by email.</p>
         </>}
         <div className="bl-book-actions" ref={bookActionsRef} />
-        {setup?.configured && !setup.requiresCode && <button className="bl-action" onClick={close}>Done</button>}
+        {setup && !setup.requiresCode && <button className="bl-action" onClick={close}>Done</button>}
       </div>
     </dialog>
   );
@@ -118,7 +114,7 @@ export default function Library({ children }) {
       const data = await res.json();
       if (typeof data.requiresCode !== 'boolean') throw new Error();
       setSetup(data);
-    }).catch(() => setSetup({ failed: true }));
+    }).catch(() => setSetup({ configured: false, shareOnly: true, requiresCode: false }));
   }, []);
 
   function toggle(book) {

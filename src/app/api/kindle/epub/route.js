@@ -1,7 +1,7 @@
 import { isAuthorized, readPost, reply } from '../../../../lib/kindle/delivery.js';
 import { guestListing } from '../../../../lib/kindle/localshelf.js';
 import { webListing } from '../../../../lib/kindle/web-listing.js';
-import { readerConfig } from '../../../../lib/kindle/personal.js';
+import { deviceSharingOnly, readerConfig } from '../../../../lib/kindle/personal.js';
 import { validateEpub, MAX_EPUB_BYTES } from '../../../../lib/kindle/epub.js';
 import { privateSource } from '../../../../lib/kindle/private-source.js';
 import { epubResponse, availableEdition, readBook } from '../../../../lib/kindle/lookup.js';
@@ -24,13 +24,13 @@ export async function POST(request) {
   // browser must never spend a limited download here.
   const { edition, failed } = await availableEdition(request, book);
   if (edition) return epubResponse(edition);
-  // The reader handles downloads in a separate tab. Only paired readers can
-  // run a metadata check here. No sign-in or file transfer is attempted.
+  // A device-only site can check signed-out public metadata. Any private
+  // service or metered connector still requires its own authorized browser.
   if (book.includeEdition === true && book.includeHandoff === true) {
     const source = privateSource();
     const listing = source?.guest ? guestListing :
       !source && process.env.KINDLE_WEB_LISTINGS === '1' ? webListing : null;
-    const canCheck = !failed && listing && isAuthorized(request, readerConfig(source));
+    const canCheck = !failed && listing && (deviceSharingOnly(source) || isAuthorized(request, readerConfig(source)));
     const [kindleUrl, handoff] = await Promise.all([
       lookupKindleUrl(book),
       canCheck ? listing({ title: book.title, author: book.author }, request.signal) : { state: 'search' }
