@@ -9,7 +9,7 @@ import { fromBufferPromise } from 'yauzl';
 import { editionTitle, matchesEditionTitle } from './metadata.js';
 import { epubTitle, partialTitle } from './epub-title.js';
 import { coverageCheck } from './coverage.js';
-import { MAX_LOCAL_EPUB_BYTES, validateLocalEpub } from './local-epub.js';
+import { MAX_LOCAL_EPUB_BYTES, validateLocalEpub, inspectLocalEpub } from './local-epub.js';
 
 // Leave room for multipart headers under the serverless request limit.
 export const MAX_EPUB_BYTES = 4_000_000;
@@ -100,7 +100,11 @@ async function readXml(zip, entry) {
 // Never extract uploads to disk. Check the container, reading order, and chapter
 // integrity rather than trusting the extension, response type or ZIP signature.
 export async function validateEpub(bytes, book) {
-  return Boolean(await checkedEpub(bytes, book));
+  if (!await checkedEpub(bytes, book)) return false;
+  // Recheck uploaded attachments on the mail endpoint independently of
+  // the UI. The package and any supplied book identity were verified above.
+  const report = await inspectLocalEpub(bytes, null);
+  return report.level === 'likely' || report.level === 'uncertain';
 }
 
 async function checkedEpub(bytes, book, allowRepair = false) {

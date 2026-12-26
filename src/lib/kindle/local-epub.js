@@ -1,8 +1,10 @@
 import { Inflate } from 'fflate';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { fold, matchesEditionTitle } from './metadata.js';
-import { epubTitle } from './epub-title.js';
+import { epubTitle, partialTitle } from './epub-title.js';
 import { coverageCheck } from './coverage.js';
+import { inspectDocument } from './book-document.js';
+import { assessBook, bookPath } from './completeness.js';
 
 export const MAX_LOCAL_EPUB_BYTES = 25_000_000;
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -13,38 +15,36 @@ function check(valid) {
   if (!valid) throw new Error('Invalid EPUB');
 }
 
-// ZIP CRC-32 is not checked by fflate. Verify each file that we read.
+// Verify CRC-32 for every entry. Process artwork and fonts one chunk at
+// a time without keeping a second copy or trying to decode them as text.
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let i = 0; i < 8; i++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
   return value;
 });
 
-function read(entry, limit) {
-  check(entry?.size > 0 && entry.size <= limit);
+function read(entry, limit, binary = false) {
+  check(entry && (binary || entry.size > 0) && entry.size <= limit);
   const { data, size, method, crc } = entry;
-  let content = data;
+  const content = binary ? null : method === 8 ? new Uint8Array(size) : data;
+  let sum = -1, offset = 0;
+  function consume(chunk) {
+    check(offset + chunk.length <= size);
+    if (content && method === 8) content.set(chunk, offset);
+    offset += chunk.length;
+    for (let i = 0; i < chunk.length; i++) sum = (sum >>> 8) ^ crcTable[(sum ^ chunk[i]) & 255];
+  }
   if (method === 8) {
-    // Stream small inputs into a fixed destination. A dishonest size field
-    // can't make us inflate an arbitrarily large file before checking it.
-    content = new Uint8Array(size);
-    let offset = 0;
-    const stream = new Inflate(chunk => {
-      content.set(chunk, offset);
-      offset += chunk.length;
-    });
+    const stream = new Inflate(consume);
     for (let i = 0; i < data.length; i += 2048) {
       stream.push(data.subarray(i, i + 2048), i + 2048 >= data.length);
     }
-    check(offset === size);
-  }
-  let sum = -1;
-  for (let i = 0; i < size; i++) sum = (sum >>> 8) ^ crcTable[(sum ^ content[i]) & 255];
-  check((~sum >>> 0) === crc);
-  return decoder.decode(content);
+  } else consume(data);
+  check(offset === size && (~sum >>> 0) === crc);
+  entry.verified = true;
+  return binary ? null : decoder.decode(content);
 }
 
-// Index ordinary single-disk ZIP entries without inflating artwork, fonts
-// or other assets. Keep views into the input, not a second copy of the ZIP.
+// Keep views into the input, not a second copy of the ZIP.
 function directory(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u16 = pos => view.getUint16(pos, true);
@@ -115,57 +115,96 @@ function matchesAuthor(a, b) {
     (Math.min(first[0].length, second[0].length) === 1 && first[0][0] === second[0][0]);
 }
 
-function relativePath(path, href) {
-  const parts = path.split('/').slice(0, -1);
-  const target = decodeURIComponent(href.split('#')[0]);
-  check(!/^[a-z]+:|^\/|\\/i.test(target));
-  for (const part of target.split('/')) {
-    if (part === '..') check(parts.pop());
-    else if (part !== '.') parts.push(part);
-  }
-  return parts.join('/');
+export async function validateLocalEpub(bytes, book) {
+  if (!book) return false;
+  const report = await inspectLocalEpub(bytes, book);
+  return report.level === 'likely' || report.level === 'uncertain';
 }
 
-export async function validateLocalEpub(bytes, book) {
+const invalid = { level: 'invalid', reason: 'file' };
+const missing = { level: 'incomplete', reason: 'missingFile' };
+
+// A null book is used only after the server has already matched the edition.
+// For a local selection, always require the selected book's author and title.
+export async function inspectLocalEpub(bytes, book, signal) {
+  let matched = false;
   try {
+    signal?.throwIfAborted();
     if (!(bytes instanceof Uint8Array) || bytes.length > MAX_LOCAL_EPUB_BYTES ||
-        ![book?.author, book?.title].every(v => typeof v === 'string' && v.trim() && v.length <= 1024)) return false;
+        (book !== null && ![book?.author, book?.title].every(v =>
+          typeof v === 'string' && v.trim() && v.length <= 1024))) return invalid;
     const files = directory(bytes);
     const { container } = metadata(files.get('META-INF/container.xml'));
     const path = list(container.rootfiles.rootfile)[0]['@_full-path'];
     const { package: pkg } = metadata(files.get(path));
     const title = epubTitle(pkg.metadata);
-    if (!title || !matchesEditionTitle(title, book.title) ||
-        !list(pkg.metadata.creator).some(c => matchesAuthor(text(c), book.author))) return false;
+    if (list(pkg.metadata.title).some(t => partialTitle.test(text(t)))) {
+      return { level: 'incomplete', reason: 'sample' };
+    }
+    if (!title) return invalid;
+    if (book && (!matchesEditionTitle(title, book.title) ||
+        !list(pkg.metadata.creator).some(c => matchesAuthor(text(c), book.author)))) {
+      return { level: 'invalid', reason: 'identity' };
+    }
+    matched = true;
 
     const items = list(pkg.manifest.item);
     const manifest = new Map(items.map(item => [item['@_id'], item]));
-    const spine = list(pkg.spine.itemref);
-    if (!spine.length || spine.length > 4096 || manifest.size !== items.length || manifest.has(undefined)) return false;
-    const checked = new Set();
-    const coverage = coverageCheck(title);
-    let lastYield = Date.now();
-    for (const ref of spine) {
+    const refs = list(pkg.spine.itemref);
+    if (!refs.length || refs.length > 4096 || items.length > 4096 ||
+        manifest.size !== items.length || manifest.has(undefined)) return invalid;
+    const spine = new Set();
+    for (const ref of refs) {
       const item = manifest.get(ref['@_idref']);
-      if (!['application/xhtml+xml', 'text/html', 'image/svg+xml'].includes(item['@_media-type'])) return false;
-      const entry = files.get(relativePath(path, item['@_href']));
-      if (checked.has(entry)) continue;
-      const chapter = read(entry, 4_000_000);
+      if (!item) return missing;
+      if (!['application/xhtml+xml', 'text/html', 'image/svg+xml'].includes(item['@_media-type'])) return invalid;
+      const name = bookPath(path, item['@_href']);
+      if (!name || !files.has(name)) return missing;
+      spine.add(name);
+    }
+    const documents = new Map();
+    const coverage = coverageCheck(title);
+    let lastYield = Date.now(), missingAssets = 0, totalIds = 0;
+    async function yieldToReader() {
+      if (Date.now() - lastYield < 18) return;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      lastYield = Date.now();
+    }
+    function inspect(name, markup) {
+      const doc = inspectDocument(markup);
+      totalIds += doc.ids.size + doc.toc.length + doc.pageLinks.length + doc.pages.length + doc.chapters.length;
+      check(totalIds <= 200_000);
+      documents.set(name, doc);
+    }
+    for (const name of spine) {
+      const chapter = read(files.get(name), 4_000_000);
       const body = /<((?:\w+:)?(?:body|svg))\b[^>]*>/i.exec(chapter);
-      if (!body) return false;
+      if (!body) return missing;
       const start = body.index + body[0].length;
       const end = chapter.lastIndexOf('</' + body[1] + '>');
-      if (end <= start || !chapter.slice(start, end).trim()) return false;
+      if (end <= start || !chapter.slice(start, end).trim()) return missing;
       coverage?.add(chapter);
-      checked.add(entry);
-      // Let the phone paint between batches of chapters.
-      if (Date.now() - lastYield > 20) {
-        await new Promise(resolve => setTimeout(resolve, 0));
-        lastYield = Date.now();
+      inspect(name, chapter);
+      await yieldToReader();
+    }
+    // Navigation files often sit outside the spine, especially EPUB 2 NCX.
+    for (const item of items) {
+      const name = bookPath(path, item['@_href']);
+      if (!files.has(name)) { missingAssets++; continue; }
+      if (!documents.has(name) && ['application/xhtml+xml', 'text/html', 'application/x-dtbncx+xml'].includes(item['@_media-type'])) {
+        inspect(name, read(files.get(name), 4_000_000));
+        await yieldToReader();
       }
     }
-    return coverage?.passes() ?? true;
+    for (const entry of files.values()) {
+      if (entry.verified) continue;
+      read(entry, 96_000_000, true);
+      await yieldToReader();
+    }
+    return assessBook({ documents, files, spine, missingAssets, coverage });
   } catch {
-    return false;
+    signal?.throwIfAborted();
+    return matched ? { level: 'invalid', reason: 'damaged' } : invalid;
   }
 }

@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, Fol
 import { books, kindleEditions } from '@/lib/kindle/shelf';
 import { guestSearchUrl, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
 import { Cover, LibraryContext, SaveButton } from '../Library';
+import BookCheck from '../BookCheck';
 
 const amazon = 'https://www.amazon.com/sendtokindle';
 const epubType = 'application/epub+zip';
@@ -59,6 +60,7 @@ function Delivery({ book, setKindleUrl }) {
   const { setup, showSetup, closeSetup, bookActions, setSetup } = useContext(LibraryContext);
   const [state, setState] = useState('checking');
   const [file, setFile] = useState(null);
+  const [report, setReport] = useState(null);
   const [localFile, setLocalFile] = useState(false);
   const [shareResult, setShareResult] = useState(null);
   const [error, setError] = useState('');
@@ -67,10 +69,11 @@ function Delivery({ book, setKindleUrl }) {
   const [listing, setListing] = useState({ state: 'search' });
   const picker = useRef(null);
   const dialogPicker = useRef(null);
-  const importing = ['returning', 'invalid', 'large', 'readFailed'].includes(state);
+  const importing = ['returning', 'incomplete', 'invalid', 'large', 'readFailed'].includes(state);
   const inactive = importing || ['expired', 'sent', 'validating'].includes(state);
   const href = guestSearchUrl(book, listing);
-  const canSend = Boolean(file && setup && state === 'ready');
+  const canSend = Boolean(file && setup && state === 'ready' &&
+    (report?.level === 'likely' || report?.level === 'uncertain'));
   const method = canSend ? deliveryMethod(setup, file, localFile) : null;
   const paired = setup == null ? null : Boolean(setup.configured && !setup.requiresCode);
 
@@ -91,21 +94,36 @@ function Delivery({ book, setKindleUrl }) {
     };
   }, [noticeOpen, state, canSend, error]);
 
+  const inspect = useCallback(async (blob, local, signal) => {
+    const { inspectLocalEpub, MAX_LOCAL_EPUB_BYTES } = await import('@/lib/kindle/local-epub');
+    if (signal?.aborted) return;
+    if (blob.size > MAX_LOCAL_EPUB_BYTES) return setState('large');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    // The API has already checked the identity of automatic editions.
+    // The same completeness checks run on every copy before any send action.
+    const result = await inspectLocalEpub(bytes, local ? book : null, signal);
+    if (signal?.aborted) return;
+    setReport(result);
+    if (result.level === 'invalid' || result.level === 'incomplete') return setState(result.level);
+    setLocalFile(local);
+    setFile(new File([blob], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }));
+    setState('ready');
+  }, [book]);
+
   const receive = useCallback(async (response, signal) => {
     if (!response.ok || response.headers.get('content-type') !== epubType) throw new Error();
     const blob = await response.blob();
     if (signal.aborted) return;
     const length = response.headers.get('x-book-length');
     if (!blob.size || (length && blob.size !== Number(length))) throw new Error();
-    setLocalFile(false);
-    setFile(new File([blob], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }));
-    setState('ready');
-  }, [book.title]);
+    await inspect(blob, false, signal);
+  }, [inspect]);
 
   useEffect(() => {
     if (!file || state === 'sending') return;
     const timer = setTimeout(() => {
       setFile(null);
+      setReport(null);
       setShareResult(null);
       setError('');
       setState(localFile ? 'returning' : 'expired');
@@ -170,17 +188,12 @@ function Delivery({ book, setKindleUrl }) {
     closeSetup();
     setNoticeOpen(false);
     setError('');
+    setReport(null);
+    setFile(null);
+    setShareResult(null);
     setState('validating');
     try {
-      // A phone can hand the original file straight to the Kindle app, even
-      // when it's too large for the site's email route. Keep it on-device.
-      const { validateLocalEpub, MAX_LOCAL_EPUB_BYTES } = await import('@/lib/kindle/local-epub');
-      if (upload.size > MAX_LOCAL_EPUB_BYTES) return setState('large');
-      const bytes = new Uint8Array(await upload.arrayBuffer());
-      if (!await validateLocalEpub(bytes, book)) return setState('invalid');
-      setLocalFile(true);
-      setFile(new File([upload], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }));
-      setState('ready');
+      await inspect(upload, true);
     } catch { setState('readFailed'); }
   }
 
@@ -217,6 +230,7 @@ function Delivery({ book, setKindleUrl }) {
       const result = await response.json();
       if (!response.ok || !result.sent) throw new Error(result.error);
       setFile(null);
+      setReport(null);
       setState('sent');
     } catch {
       setState('ready');
@@ -251,6 +265,9 @@ function Delivery({ book, setKindleUrl }) {
   return (
     <div className="bl-delivery">
       <input hidden ref={picker} type="file" accept={accept} onChange={choose} />
+      <div aria-live="polite" aria-atomic="true">
+        {report && report.level !== 'invalid' && <BookCheck report={report} />}
+      </div>
       <div className="bl-next-step" key={discover ? 'find' : importing ? 'pick' : step}>
         {discover && href ? (
           <a className="bl-action" href={href} target="_blank" rel="noopener noreferrer" onClick={openListing}>
@@ -293,7 +310,9 @@ function Delivery({ book, setKindleUrl }) {
           returning: 'Choose the .epub file you saved in Downloads.',
           missing: <>No matching EPUB found. <button onClick={pick}>Choose your own file</button></>,
           sent: <><strong><Check size={18} /> Sent to Amazon</strong>Connect your Kindle to Wi-Fi and sync. If the book doesn’t appear, check your email for a confirmation from Amazon.</>,
-          invalid: 'This file didn’t pass the book check. Choose the full, unprotected EPUB for this title.',
+          invalid: report?.reason === 'identity' ? 'The title or author doesn’t match this book.'
+            : report?.reason === 'damaged' ? 'This file may be damaged. Choose a fresh copy.'
+            : 'We couldn’t read this book. Choose an unprotected EPUB.',
           readFailed: 'We couldn’t read that file. Choose it again from Downloads.',
           limit: <>Download limit reached. <button onClick={pick}>Choose your own EPUB</button></>,
           large: <>This file is over 25 MB. You can upload it to {amazonLink}.</>,
@@ -305,7 +324,8 @@ function Delivery({ book, setKindleUrl }) {
       </div>
       {(discover || importing) && href && <EpubHelp author={book.author} href={href}
         importing={importing} onOpen={openListing} onPick={pick} />}
-      {bookActions && !file && !checking && state !== 'sent' && createPortal(<>
+      {bookActions && (!file || report?.level === 'uncertain') && !checking &&
+        !['sent', 'sending'].includes(state) && createPortal(<>
         <input hidden ref={dialogPicker} type="file" accept={accept} onChange={choose} />
         <button type="button" className="bl-upload" onClick={() => dialogPicker.current?.click()}><Upload size={17}/> Choose an EPUB</button>
       </>, bookActions)}

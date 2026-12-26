@@ -170,6 +170,35 @@
 .bl-external a, .bl-upload { gap: 4px; font-weight: 700; color: var(--green); }
 .bl-external svg { width: 17px; height: 17px; }
 .bl-delivery { border-top: 1px solid var(--line); padding-top: 26px; }
+.bl-check {
+  --check-ink: #2f583d; --check-copy: #43624b; background: #edf4e9;
+  color: var(--check-ink); border-radius: 15px;
+  width: min(100%, 399px); margin-bottom: 15px;
+}
+.bl-check-uncertain { --check-ink: #744f16; --check-copy: #745523; background: #fbf1d8; }
+.bl-check-incomplete { --check-ink: #893e32; --check-copy: #80483e; background: #faeae4; }
+.bl-check summary, .bl-check-heading {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  min-height: 54px; list-style: none; border-radius: inherit;
+}
+.bl-check summary { cursor: pointer; border-radius: 15px; }
+.bl-check summary::-webkit-details-marker { display: none; }
+.bl-check :is(summary,.bl-check-heading) > span {
+  display: grid; gap: 3px; min-width: 0; font-size: 14px; line-height: 1.4;
+  color: var(--check-copy); overflow-wrap: anywhere;
+}
+.bl-check strong { font-size: 16px; font-weight: 790; color: var(--check-ink); }
+.bl-check-arrow { margin-left: auto; transition: transform .2s var(--ease); }
+.bl-check details[open] .bl-check-arrow { transform: rotate(180deg); }
+.bl-check-facts { margin: 0 16px; padding: 13px 0 15px; border-top: 1px solid currentColor;
+  border-color: color-mix(in srgb, var(--check-ink) 18%, transparent);
+  font-size: 14px; line-height: 1.5; color: var(--check-copy); animation: bl-in .23s var(--ease);
+}
+.bl-check-facts li { display: flex; align-items: flex-start; gap: 9px; }
+.bl-check-facts li + li { margin-top: 6px; }
+.bl-check-facts .lucide { margin-top: 3px; }
+.bl-check-facts p { margin-top: 13px; }
+.bl-delivery:has(.bl-check) .bl-next-step { width: min(100%, 399px); }
 .bl .bl-action {
   justify-content: center; gap: 10px; min-height: 52px; padding: 0 30px;
   border-radius: 28px; background: var(--green); font-weight: 750; color: white;
@@ -383,6 +412,7 @@
   .bl-summary { font-size: 16px; margin-top: 21px; }
   .bl-external { margin: 13px 0; }
   .bl-delivery { border: 0; padding-top: 26px; }
+  .bl-check, .bl-delivery:has(.bl-check) .bl-next-step { width: 100%; }
   .bl-delivery .bl-action { width: 100%; }
   .bl-delivery [role=status] { text-align: center; margin-top: 10px; }
   .bl-next-step { width: 100%; }
@@ -401,6 +431,7 @@
   .bl-row .bl-caption p { font-size: 14px; }
 }
 @media (max-width: 375px) {
+  .bl-check summary, .bl-check-heading { padding: 12px; gap: 8px; }
   .bl { --side: 16px; --gap: 14px; }
   .bl h2 { font-size: 23px; }
   .bl-detail h1 { font-size: 25px; }

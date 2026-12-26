@@ -29,7 +29,15 @@ Install the Kindle app and sign in with the same Amazon account registered on th
 
 Open `/kindle` and search by title, author or ISBN. Search includes print titles and protected editions. EPUB availability has no effect on ranking. Tap **Show more books** to see further matches from Open Library when available. Returning from a book keeps your place in the results.
 
-Open a book to check your paired collection and the public sources. When a full EPUB passes the checks, you can send it directly. To try a free book, search for John Green’s *Zombicorns* or Laika Wallace’s *Whisper in the Woods*.
+Open a book to check your paired collection and the public sources. To try a free book, search for John Green’s *Zombicorns* or Laika Wallace’s *Whisper in the Woods*.
+
+JijaReads checks each EPUB in your browser before enabling delivery, whether the app found it or you chose it yourself. Tap the result above the button to review the evidence when available.
+
+- **Likely complete** means several checks agree. You can send the book.
+- **Completeness uncertain** means there is limited evidence or a warning, such as a gap in the print page numbers. Short stories and illustrated books often have fewer clues. You can send the book or choose another copy under **My Kindle**.
+- **Likely incomplete** means the file looks like a sample or a section appears to be missing. Choose another EPUB. Unreadable, damaged and mismatched files also block delivery.
+
+The checks look at the contents links, reading order, chapter numbers, print page markers, estimated word count, closing sections, last paragraph and file integrity. The estimate excludes some captions, notes and other supporting material. A consistent file can still omit text. Confirming every passage requires comparison with the same published edition.
 
 If the file still needs to be found, tap **How it works** for a short guide.
 
