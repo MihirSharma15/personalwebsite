@@ -44,8 +44,11 @@ export async function readPersonalBook(entry, signal) {
 }
 
 export async function personalEdition(request, book) {
-  const entry = personalBooks().find(item =>
+  const matches = personalBooks().filter(item =>
     matchesEditionTitle(item.title, book.title) && fold(item.author) === fold(book.author));
+  // Don't pick an arbitrary file if multiple subtitles share a short title.
+  const entry = matches.length === 1 ? matches[0] :
+    matches.find(item => fold(item.title) === fold(book.title));
   if (!entry || !isAuthorized(request, readerConfig())) return null;
   const edition = await readPersonalBook(entry, request.signal);
   if (!edition) throw new Error('Personal book unavailable');

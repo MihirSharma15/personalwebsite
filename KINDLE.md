@@ -40,6 +40,8 @@ If the file still needs to be found, tap **How it works** for a short guide.
 
 Connect the Kindle to Wi-Fi and sync it. For email delivery, **Sent to Amazon** means the mail server accepted the attachment. Amazon may still ask for verification or decline a file. Check the email inbox if the book doesn't appear.
 
+The file check reads the title and author inside the EPUB. It recognizes separate EPUB 3 main title and subtitle fields, as well as subtitles joined with a colon, a dash or parentheses. A short title can match the full title in either direction. Conflicting subtitles, numbered volumes and companion works stay distinct. Changing the filename has no effect on these checks.
+
 For John Green’s [The Anthropocene Reviewed](https://www.penguinrandomhouse.com/books/672554/the-anthropocene-reviewed-by-john-green/9780525555223/), both the short title and the subtitle *Essays on a Human-Centered Planet* match the same book. The stable path is `/kindle/gr-55145261`. The [Amazon Kindle edition](https://www.amazon.com/dp/B08GJVLGGX) is a separate purchase. A store link alone never enables delivery.
 
 Pairing lasts 180 days in the same browser. Clear the site's cookies to forget this browser, or change `KINDLE_ACCESS_CODE` and redeploy to revoke all pairings. For an internet-facing deployment, add rate limits to POST requests on `/api/kindle/setup` and `/api/kindle/send` at the host. The app's failed-code counter is local to each running process.

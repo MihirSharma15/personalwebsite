@@ -1,13 +1,13 @@
 import { Inflate } from 'fflate';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { fold, matchesEditionTitle } from './metadata.js';
+import { epubTitle } from './epub-title.js';
 import { coverageCheck } from './coverage.js';
 
 export const MAX_LOCAL_EPUB_BYTES = 25_000_000;
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const list = value => value == null ? [] : Array.isArray(value) ? value : [value];
 const text = node => typeof node === 'string' ? node : node?.['#text'] || '';
-const partial = /\b(?:sample|sampler|preview|excerpt|abridged|study guide|summary of|chapters? \d+ to \d+)\b/i;
 
 function check(valid) {
   if (!valid) throw new Error('Invalid EPUB');
@@ -134,9 +134,8 @@ export async function validateLocalEpub(bytes, book) {
     const { container } = metadata(files.get('META-INF/container.xml'));
     const path = list(container.rootfiles.rootfile)[0]['@_full-path'];
     const { package: pkg } = metadata(files.get(path));
-    const titles = list(pkg.metadata.title).map(text);
-    if (!titles[0] || titles[0].length > 1024 || !fold(titles[0]) || titles.some(t => partial.test(t)) ||
-        !matchesEditionTitle(titles[0], book.title) ||
+    const title = epubTitle(pkg.metadata);
+    if (!title || !matchesEditionTitle(title, book.title) ||
         !list(pkg.metadata.creator).some(c => matchesAuthor(text(c), book.author))) return false;
 
     const items = list(pkg.manifest.item);
@@ -144,7 +143,7 @@ export async function validateLocalEpub(bytes, book) {
     const spine = list(pkg.spine.itemref);
     if (!spine.length || spine.length > 4096 || manifest.size !== items.length || manifest.has(undefined)) return false;
     const checked = new Set();
-    const coverage = coverageCheck(titles[0]);
+    const coverage = coverageCheck(title);
     let lastYield = Date.now();
     for (const ref of spine) {
       const item = manifest.get(ref['@_idref']);

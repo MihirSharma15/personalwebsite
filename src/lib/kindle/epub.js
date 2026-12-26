@@ -6,7 +6,8 @@ import { crc32, gunzipSync } from 'node:zlib';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { zipSync } from 'fflate';
 import { fromBufferPromise } from 'yauzl';
-import { editionTitle } from './metadata.js';
+import { editionTitle, matchesEditionTitle } from './metadata.js';
+import { epubTitle, partialTitle } from './epub-title.js';
 import { coverageCheck } from './coverage.js';
 import { MAX_LOCAL_EPUB_BYTES, validateLocalEpub } from './local-epub.js';
 
@@ -15,16 +16,16 @@ export const MAX_EPUB_BYTES = 4_000_000;
 
 const list = value => value == null ? [] : Array.isArray(value) ? value : [value];
 const text = node => String(node?.['#text'] ?? node ?? '');
-const partial = /\b(?:sample|sampler|preview|excerpt|abridged|study guide|summary of|chapters? \d+ to \d+)\b/i;
 
 function fold(value) {
   return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
     .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+const primaryTitle = title => title.split(/;\s*or,|,\s*complete\b/i)[0];
+// Preserve the Gutenberg index's historical alternative-title conventions.
 function titleKey(title) {
-  const bare = editionTitle(title).replace(/\s*\([^()]*#\d+[^()]*\)$/, '')
-    .split(/;\s*or,|,\s*complete\b|:\s*(?:a novel|an autobiography)\b/i)[0];
+  const bare = primaryTitle(editionTitle(title)).split(/:\s*(?:a novel|an autobiography)\b/i)[0];
   return fold(bare).replace(/^the /, '').replaceAll(' ', '');
 }
 
@@ -51,7 +52,7 @@ function editions(book) {
     const index = readFileSync(join(process.cwd(), 'src/data/gutenberg.json.gz'));
     titles = new Map();
     for (const [id, title, author] of JSON.parse(gunzipSync(index).toString())) {
-      if (partial.test(title)) continue;
+      if (partialTitle.test(title)) continue;
       const key = titleKey(title);
       if (!titles.has(key)) titles.set(key, []);
       titles.get(key).push({ id, author });
@@ -128,9 +129,9 @@ async function checkedEpub(bytes, book, allowRepair = false) {
     const { container } = await readXml(zip, files.get('META-INF/container.xml'));
     const path = list(container.rootfiles.rootfile)[0]['@_full-path'];
     const { package: pkg } = await readXml(zip, files.get(path));
-    const title = text(list(pkg.metadata.title)[0]);
-    if (!title || title.length > 1024 || partial.test(title)) return null;
-    if (book && (titleKey(title) !== titleKey(book.title) ||
+    const title = epubTitle(pkg.metadata);
+    if (!title) return null;
+    if (book && (!matchesEditionTitle(primaryTitle(title), primaryTitle(book.title)) ||
         !list(pkg.metadata.creator).some(c => sameAuthor(text(c), book.author)))) return null;
 
     const manifest = new Map(list(pkg.manifest.item).map(item => [item['@_id'], item]));
@@ -216,7 +217,7 @@ export async function readEpubBytes(response, limit) {
 }
 
 export async function findEpub(book) {
-  if (!book?.title || !book.author || partial.test(book.title)) return null;
+  if (!book?.title || !book.author || partialTitle.test(book.title)) return null;
   const signal = AbortSignal.timeout(10_000);
   let error;
   for (const id of editions(book)) {

@@ -78,6 +78,21 @@ test('a paired phone can reopen a large verified source repeatedly without email
   assert.equal(provider.mock.callCount(), 3);
 });
 
+test('a short title can find one paired edition but cannot choose between conflicting subtitles', async t => {
+  const name = { title: 'The Lantern Orchard', author: 'Robin May' };
+  const first = { ...name, title: name.title + ': A Winter in the Hills', url: 'https://files.invalid/first' };
+  const second = { ...name, title: name.title + ': A Summer by the Sea', url: 'https://files.invalid/second' };
+  const provider = t.mock.method(globalThis, 'fetch', async () => new Response(makeEpub(first)));
+  process.env.KINDLE_EPUB_SOURCES = JSON.stringify([first]);
+  const cookie = await enroll();
+  assert.equal((await read(cookie, name)).status, 200);
+  process.env.KINDLE_EPUB_SOURCES = JSON.stringify([second, first]);
+  assert.equal((await read(cookie, name)).status, 404);
+  assert.equal(provider.mock.callCount(), 1);
+  assert.equal((await read(cookie, first)).status, 200);
+  assert.equal(provider.mock.calls[1].arguments[0], first.url);
+});
+
 test('changing file contents, failed responses, and a wrong work never cause automatic delivery', async t => {
   const original = essayFixture();
   const cookie = await enroll();
