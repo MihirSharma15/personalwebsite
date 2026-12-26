@@ -15,7 +15,8 @@ const routes = [
 export default function Manuscript({ children }) {
   const pathname = usePathname();
   const isTravel = pathname === '/travel';
-  const usesManuscript = !isTravel && pathname !== '/danielle';
+  const isKindle = pathname === '/kindle' || pathname.startsWith('/kindle/');
+  const usesManuscript = !isTravel && !isKindle && pathname !== '/danielle';
   const [isReady, setIsReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const rendererRef = useRef(null);
@@ -56,6 +57,8 @@ export default function Manuscript({ children }) {
       window.removeEventListener('manuscript-ready', onReady);
     };
   }, [usesManuscript]);
+
+  if (isKindle) return children;
 
   return (
     <>
