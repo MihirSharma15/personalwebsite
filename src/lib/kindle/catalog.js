@@ -32,12 +32,24 @@ async function goodreads(q, signal) {
   }));
 }
 
+function appleCredits(artistName) {
+  // Apple joins contributors with a final "&". A comma alone can mark
+  // surname-first order or a suffix, so only split full names in a list.
+  const groups = artistName.trim().split(/,?\s+&\s+/);
+  if (groups.length === 1) return { author: groups[0] };
+  const [author, ...coauthors] = groups.flatMap(group => {
+    const names = group.split(/,\s+(?=[^\s,]+\s+[^\s,])/);
+    return names[0].includes(' ') ? names : [group];
+  });
+  return { author, coauthors };
+}
+
 async function apple(q, signal) {
   const { results } = await json(`https://itunes.apple.com/search?term=${q}&entity=ebook&limit=50`, signal);
   return results.filter(b => b.trackId && b.artistName && b.trackName).map(b => ({
     id: `apple-${b.trackId}`,
     title: b.trackName.replace(/ \(Enhanced Edition\)$/i, ''),
-    author: b.artistName.length > 110 ? b.artistName.split(/, | & /)[0] : b.artistName,
+    ...appleCredits(b.artistName),
     cover: b.artworkUrl100?.replace('100x100bb', '600x600bb') || '',
     description: plainText(b.description),
     year: b.releaseDate?.slice(0, 4) || '',
@@ -67,9 +79,12 @@ async function openLibrary(q, signal, offset = 0) {
 
 function relevance(book, query, seriesTitle) {
   const title = fold(editionTitle(book.title));
+  const credits = [...book.author.split(' & '), ...(book.coauthors || [])].map(fold);
+  // Guides sometimes include both the original title and author in their title.
+  if (credits.some(name => query === title + ' ' + name || query === name + ' ' + title ||
+    query === title + ' by ' + name)) return 170;
   if (title === query || title === 'the ' + query || query === book.isbn) return 160;
   if (book.story && ['short fiction', 'short stories', 'giganotosaurus'].includes(query)) return 125;
-  const credits = [...book.author.split(/, | & /), ...(book.coauthors || [])].map(fold);
   if (credits.includes(query)) return 150;
   if (book.coauthors?.some(author => fold(author).includes(query))) return 105;
   const author = fold(book.author);

@@ -89,7 +89,7 @@ test('only paired opt-in handoffs after existing sources can make a web listing 
     if (url === 'https://reader.invalid/book') return new Response(atomicFixture());
     return html('<html></html>');
   });
-  const checks = () => service.mock.calls.filter(c => c.arguments[0] === search).length;
+  const checks = () => service.mock.calls.filter(c => new URL(c.arguments[0]).hostname === 'z-lib.sk').length;
   const read = (cookie, options) => lookup(request('epub', {
     ...book, includeEdition: true, includeHandoff: true, ...options
   }, cookie));
@@ -101,6 +101,11 @@ test('only paired opt-in handoffs after existing sources can make a web listing 
   assert.equal(checks(), 0);
   assert.equal((await (await read(cookie)).json()).handoff.state, 'matched');
   assert.equal(checks(), 1);
+  service.mock.mockImplementationOnce(async () => html('Temporary outage', 503));
+  const outage = await (await read(cookie, { title: 'Of Mice and Men', author: 'John Steinbeck' })).json();
+  assert.equal(outage.incomplete, true);
+  assert.equal(outage.found, false);
+  assert.equal(checks(), 1, 'Do not start a guest search after an incomplete lookup');
   process.env.KINDLE_EPUB_SOURCES = JSON.stringify([{ ...book, url: 'https://reader.invalid/book' }]);
   const personal = await pair(request('setup', { code }));
   const personalCookie = personal.headers.get('set-cookie').split(';')[0];

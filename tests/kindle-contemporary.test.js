@@ -119,6 +119,25 @@ test('recent publisher stories are discoverable by title or format, using the pu
   assert.match(calls.mock.calls[0].arguments[0], /^https:\/\/giganotosaurus\.org\/ebooks\/2026\/.*\.epub$/);
 });
 
+test('a stale indexed URL still allows a verified alternate edition before a guest search', async t => {
+  const html = body => new Response(body, { headers: { 'Content-Type': 'text/html' } });
+  const book = { title: 'Bank Notes', author: 'Courtney Milan' };
+  const bytes = makeEpub(book);
+  const file = 'https://files.unglue.it/ebf/0123456789abcdef0123456789abcdef.epub';
+  const calls = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === 'https://www.courtneymilan.com/uploads/Bank-Notes.epub') return new Response(null, { status: 404 });
+    if (url.includes('/search/')) return html('<p><a href="/work/12/">Bank Notes</a></p><p>Courtney Milan</p><a href="/work/12/download/">Read</a>');
+    if (url.endsWith('/work/12/download/')) return html('<a href="/download_ebook/34/">epub at Unglue.it</a>');
+    if (url.endsWith('/download_ebook/34/')) return Response.redirect(file);
+    if (url === file) return new Response(bytes);
+    throw new Error('Unexpected request');
+  });
+  const response = await request({ ...book, includeEdition: true, includeHandoff: true });
+  assert.equal(response.headers.get('x-book-source'), 'Unglue.it');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.equal(calls.mock.callCount(), 5);
+});
+
 test('Kindle exclusives have a direct store destination and never carry a free EPUB label', async t => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   const { books } = await searchBooks('Ali Hazelwood');

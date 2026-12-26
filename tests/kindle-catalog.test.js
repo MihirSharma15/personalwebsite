@@ -119,6 +119,56 @@ function mockResults(t, { goodreads = [], apple = [], openLibrary = [] }) {
   t.mock.method(globalThis, 'fetch', async url => Response.json(responses[new URL(url).hostname]));
 }
 
+const steinbeck = {
+  trackId: 357998291, trackName: 'Of Mice and Men', artistName: 'John Steinbeck & Susan Shillinglaw',
+  artworkUrl100: 'https://is1-ssl.mzstatic.com/a/9781440633904.jpg/100x100bb.jpg'
+};
+
+test('the full title and author outrank a guide whose title includes both', async t => {
+  mockResults(t, {
+    apple: [steinbeck],
+    openLibrary: [
+      { key: '/works/OL24753766W', title: 'Of mice & men John Steinbeck', author_name: ['Lorna Smith'] },
+      { key: '/works/OL9838680W', title: 'The Pearl/Of Mice and Men John Steinbeck', author_name: ['Myra Jean Warren'] }
+    ]
+  });
+  for (const query of ['Of Mice and Men John Steinbeck', 'John Steinbeck Of Mice and Men', 'Of Mice and Men by John Steinbeck']) {
+    const { books } = await (await search(query)).json();
+    assert.equal(books[0].id, 'apple-357998291');
+    assert.equal(books[0].author, 'John Steinbeck');
+    assert.deepEqual(books[0].coauthors, ['Susan Shillinglaw']);
+    assert.equal(books[0].isbn, '9781440633904');
+    assert.ok(books.some(b => b.author === 'Lorna Smith'));
+  }
+});
+
+test('Apple contributor credits survive merging with the Goodreads edition', async t => {
+  mockResults(t, {
+    goodreads: [{ bookId: '890', title: 'Of Mice and Men', author: { name: 'John Steinbeck' } }],
+    apple: [steinbeck]
+  });
+  const { books } = await (await search('Of Mice and Men')).json();
+  assert.deepEqual(books.map(b => b.id), ['gr-890']);
+  assert.equal(books[0].author, 'John Steinbeck');
+  assert.deepEqual(books[0].coauthors, ['Susan Shillinglaw']);
+});
+
+test('Apple lists preserve surname-first names and suffixes as part of a single credit', async t => {
+  mockResults(t, { apple: [
+    { trackId: 1, trackName: 'River One', artistName: 'Steinbeck, John' },
+    { trackId: 2, trackName: 'River Two', artistName: 'Kurt Vonnegut, Jr.' },
+    { trackId: 3, trackName: 'River Three', artistName: 'Kurt Vonnegut, Jr., Jane Doe & Alex Green' }
+  ] });
+  const { books } = await (await search('River')).json();
+  const credits = id => {
+    const book = books.find(b => b.id === 'apple-' + id);
+    return [book.author, ...(book.coauthors || [])];
+  };
+  assert.deepEqual(credits(1), ['Steinbeck, John']);
+  assert.deepEqual(credits(2), ['Kurt Vonnegut, Jr.']);
+  assert.deepEqual(credits(3), ['Kurt Vonnegut, Jr.', 'Jane Doe', 'Alex Green']);
+});
+
 test('search keeps relevant titles beyond 30 even when none has a known EPUB', async t => {
   const author = 'Hester Alderwick';
   const titles = Array.from({ length: 36 }, (_, i) => 'The Long Crossing, Volume ' + (i + 1));

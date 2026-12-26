@@ -14,14 +14,16 @@ async function page(path, options) {
   if (response.status !== 200 || !response.body ||
       !response.headers.get('content-type')?.startsWith('text/html')) {
     await response.body?.cancel();
-    if (response.status === 429 || response.status >= 500) throw new Error('Public catalog unavailable');
+    if ([401, 403, 408, 429].includes(response.status) || response.status >= 500) {
+      throw new Error('Public catalog unavailable');
+    }
     return '';
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > 128_000) return '';
+    if (size > 128_000) throw new Error('Catalog response too large');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -71,23 +73,40 @@ export async function findUnglue(book, { byTitle = false, onUnavailable } = {}) 
     value => typeof value === 'string' && value.length <= 480 && value.trim()
   )) return null;
 
-  const signal = AbortSignal.timeout(7_500);
+  // A slow ISBN widget must not consume the title search's entire window.
+  // Either lookup may identify the same work. Fetch its file only once.
+  const stop = new AbortController();
+  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(12_000)]);
   const options = { signal, cache: 'no-store', credentials: 'omit', redirect: 'error' };
-  let work;
-  if (validIsbn(book.isbn)) {
+  const downloads = new Map();
+  const attempts = [];
+  let unavailable = false;
+  async function check(lookup) {
     try {
-      const widget = await page('/api/widget/' + book.isbn + '/', options);
-      work = widget.match(/href="\/work\/([1-9]\d{0,8})\/download\/"/)?.[1];
-      if (work) {
-        const result = await download(work, book, options);
+      const work = await lookup();
+      if (work && !stop.signal.aborted) {
+        if (!downloads.has(work)) downloads.set(work, download(work, book, options));
+        const result = await downloads.get(work);
         if (result) return result;
       }
-    } catch { onUnavailable?.(); }
+    } catch { unavailable = true; }
+    // Only a validated file should win Promise.any, never an empty result.
+    throw new Error('No transferable edition');
   }
-  if (!byTitle || signal.aborted) return null;
+  if (validIsbn(book.isbn)) {
+    attempts.push(check(async () => {
+      const widget = await page('/api/widget/' + book.isbn + '/', options);
+      return widget.match(/href="\/work\/([1-9]\d{0,8})\/download\/"/)?.[1];
+    }));
+  }
+  if (byTitle) attempts.push(check(() => searchWork(book, options)));
+  if (!attempts.length) return null;
   try {
-    const alternate = await searchWork(book, options);
-    if (alternate && alternate !== work) return await download(alternate, book, options);
-  } catch { onUnavailable?.(); }
-  return null;
+    return await Promise.any(attempts);
+  } catch {
+    if (unavailable) onUnavailable?.();
+    return null;
+  } finally {
+    stop.abort();
+  }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import childProcess from 'node:child_process';
 import { NextRequest } from 'next/server.js';
-import { guestSearchUrl } from '../src/lib/kindle/guest-search.js';
+import { availabilityState, guestSearchUrl } from '../src/lib/kindle/guest-search.js';
 import { POST as lookup } from '../src/app/api/kindle/epub/route.js';
 import { POST as pair } from '../src/app/api/kindle/setup/route.js';
 import { atomicFixture } from './epub-fixture.js';
@@ -41,6 +41,7 @@ test('without a pairing only a manual search is offered, even if another source 
     const result = await response.json();
     assert.deepEqual(result.handoff, { state: 'search' });
     assert.equal(result.incomplete, error);
+    assert.equal(availabilityState(book, result), error ? 'fallback' : 'discover');
     assert.equal(result.found, false);
     assert.equal(result.limited, undefined);
     assert.match(response.headers.get('cache-control'), /private, no-store/);

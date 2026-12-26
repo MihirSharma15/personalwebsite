@@ -19,6 +19,15 @@ export function guestSearchUrl(book, response) {
   return 'https://z-lib.sk/s/' + encodeURIComponent(query) + '?page=1';
 }
 
+// A provider timeout and a completed search with no copy require different
+// next steps, even though both may include the same manual search link.
+export function availabilityState(book, result) {
+  if (result.incomplete) return 'fallback';
+  const listing = result.handoff || { state: 'search' };
+  if (guestSearchUrl(book, listing)) return 'discover';
+  return listing.state === 'limit' ? 'limit' : 'missing';
+}
+
 // A phone may unload the reader while another tab is open. Keep a short-lived
 // return marker in this tab only. It cannot authorize any provider request.
 const returnKey = 'jijareads:pending-import';

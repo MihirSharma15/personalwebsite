@@ -4,9 +4,9 @@ import { use, useCallback, useContext, useEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, FolderOpen, LoaderCircle, Search, Send, Star, Upload, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, FolderOpen, LoaderCircle, RefreshCw, Search, Send, Star, Upload, X } from 'lucide-react';
 import { books, kindleEditions } from '@/lib/kindle/shelf';
-import { guestSearchUrl, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
+import { availabilityState, guestSearchUrl, isBookPage, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
 import { Cover, LibraryContext, SaveButton } from '../Library';
 import BookCheck from '../BookCheck';
 
@@ -38,7 +38,7 @@ function sendExplanation(state) {
   }
 }
 
-function EpubHelp({ author, href, importing, onOpen, onPick }) {
+function EpubHelp({ author, href, importing, retryable, onOpen, onPick }) {
   return (
     <details className="bl-epub-help" key={importing ? 'import' : 'search'}>
       <summary>How it works <ChevronDown size={16} aria-hidden="true" /></summary>
@@ -48,8 +48,8 @@ function EpubHelp({ author, href, importing, onOpen, onPick }) {
           <li>Look for <b>{author}</b> and the <b>EPUB</b> format. If available, tap <b>Download</b>.</li>
           <li>Come back here, tap <b>Choose EPUB</b> and pick the file from Downloads. Once it’s checked, tap <b>Send to Kindle</b>.</li>
         </ol>
-        {importing
-          ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onOpen}>Open Z-Library again <ArrowUpRight size={16} /></a>
+        {importing || retryable
+          ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onOpen}>Open Z-Library{importing && ' again'} <ArrowUpRight size={16} /></a>
           : <button type="button" onClick={onPick}>I already have the EPUB</button>}
       </div>
     </details>
@@ -155,9 +155,8 @@ function Delivery({ book, setKindleUrl }) {
           if (controller.signal.aborted) return;
           if (result.found !== false) throw new Error();
           setKindleUrl(result.kindleUrl || null);
-          const next = result.handoff || { state: 'search' };
-          setListing(next);
-          setState(guestSearchUrl(book, next) ? 'discover' : next.state === 'limit' ? 'limit' : 'missing');
+          setListing(result.handoff || { state: 'search' });
+          setState(availabilityState(book, result));
           return;
         }
         await receive(response, controller.signal);
@@ -250,8 +249,9 @@ function Delivery({ book, setKindleUrl }) {
   }
 
   const checking = state === 'checking' || state === 'validating';
-  const discover = state === 'discover' || state === 'fallback';
-  const matched = listing.state === 'matched';
+  const retryable = state === 'fallback';
+  const discover = state === 'discover';
+  const matched = listing.state === 'matched' && isBookPage(listing.path);
   const step = method || state;
   const pick = () => picker.current?.click();
   const amazonLink = <a href={amazon} target="_blank" rel="noopener noreferrer">Amazon’s Send to Kindle <ArrowUpRight size={15} /></a>;
@@ -269,7 +269,11 @@ function Delivery({ book, setKindleUrl }) {
         {report && report.level !== 'invalid' && <BookCheck report={report} />}
       </div>
       <div className="bl-next-step" key={discover ? 'find' : importing ? 'pick' : step}>
-        {discover && href ? (
+        {retryable ? (
+          <button type="button" className="bl-action" onClick={() => setRetry(n => n + 1)}>
+            <RefreshCw /> Check again
+          </button>
+        ) : discover && href ? (
           <a className="bl-action" href={href} target="_blank" rel="noopener noreferrer" onClick={openListing}>
             {matched ? <><Download /> Download EPUB</> : <><Search /> Find EPUB</>}
             <ArrowUpRight className="bl-new-tab" aria-hidden="true" />
@@ -306,7 +310,7 @@ function Delivery({ book, setKindleUrl }) {
           share: shareHint,
           discover: listing.state === 'verify'
             ? 'Complete the check on Z-Library, then come back with your EPUB.'
-            : matched ? 'Save the EPUB on Z-Library, then return here.' : 'Search Z-Library in a new tab, then return with your EPUB.',
+            : matched ? 'Save the EPUB on Z-Library, then return here.' : 'No ready EPUB found. You can search Z-Library in a new tab.',
           returning: 'Choose the .epub file you saved in Downloads.',
           missing: <>No matching EPUB found. <button onClick={pick}>Choose your own file</button></>,
           sent: <><strong><Check size={18} /> Sent to Amazon</strong>Connect your Kindle to Wi-Fi and sync. If the book doesn’t appear, check your email for a confirmation from Amazon.</>,
@@ -316,14 +320,14 @@ function Delivery({ book, setKindleUrl }) {
           readFailed: 'We couldn’t read that file. Choose it again from Downloads.',
           limit: <>Download limit reached. <button onClick={pick}>Choose your own EPUB</button></>,
           large: <>This file is over 25 MB. You can upload it to {amazonLink}.</>,
-          fallback: <>Some sources didn’t respond. <button onClick={() => setRetry(retry + 1)}>Check again</button></>,
+          fallback: <>We couldn’t finish checking for an EPUB. <button onClick={pick}>Choose your own file</button></>,
           save: 'Save the EPUB first. Then you can send it through Amazon.',
           amazon: <>On Amazon, select the EPUB from Downloads and tap Send.{' '}
             {!localFile && <button onClick={download}>Save again</button>}</>
         })[step]}
       </div>
-      {(discover || importing) && href && <EpubHelp author={book.author} href={href}
-        importing={importing} onOpen={openListing} onPick={pick} />}
+      {(discover || importing || retryable) && href && <EpubHelp author={book.author} href={href}
+        importing={importing} retryable={retryable} onOpen={openListing} onPick={pick} />}
       {bookActions && (!file || report?.level === 'uncertain') && !checking &&
         !['sent', 'sending'].includes(state) && createPortal(<>
         <input hidden ref={dialogPicker} type="file" accept={accept} onChange={choose} />

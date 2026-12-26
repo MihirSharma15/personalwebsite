@@ -30,7 +30,7 @@ export async function POST(request) {
     const source = privateSource();
     const listing = source?.guest ? guestListing :
       !source && process.env.KINDLE_WEB_LISTINGS === '1' ? webListing : null;
-    const canCheck = listing && isAuthorized(request, readerConfig(source));
+    const canCheck = !failed && listing && isAuthorized(request, readerConfig(source));
     const [kindleUrl, handoff] = await Promise.all([
       lookupKindleUrl(book),
       canCheck ? listing({ title: book.title, author: book.author }, request.signal) : { state: 'search' }
