@@ -83,6 +83,7 @@
 .world-map figcaption {
   margin-top: clamp(32px, 5vh, 68px);
   gap: 38px;
+  white-space: nowrap;
   font-size: 15px;
   color: #645441;
 }
