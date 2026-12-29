@@ -84,7 +84,7 @@ function composeSky(ctx, w, h, scale) {
   };
 }
 
-export function paintLandscape(canvas) {
+export function paintLandscape(canvas, trigger) {
   const ctx = canvas.getContext('2d');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const spruce = makeSpruce(ctx);
@@ -115,17 +115,25 @@ export function paintLandscape(canvas) {
     canvas.height = Math.ceil(h * scale);
     ctx.scale(scale, scale);
     sky = composeSky(ctx, w, h, scale);
-    spruce.resize(w, h);
+    trigger.style.setProperty('--cell', spruce.resize(w, h) + 'px');
     paint(performance.now());
     if (!motion.matches) frame = requestAnimationFrame(tick);
   }
 
+  function startFall() {
+    trigger.hidden = true;
+    spruce.dropLeaves();
+    paint(performance.now());
+  }
+
+  trigger.addEventListener('click', startFall, { once: true });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   motion.addEventListener('change', resize);
   return () => {
     observer.disconnect();
     cancelAnimationFrame(frame);
+    trigger.removeEventListener('click', startFall);
     motion.removeEventListener('change', resize);
   };
 }

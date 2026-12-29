@@ -147,28 +147,29 @@ export function makeSpruce(ctx) {
       const y = height - j;
       const reach = min(1, abs(x) / (3 + j * .29));
       const color = 'MWK@#'.includes(char) ? '#152e25' : '%&X|'.includes(char) ? '#264638' : '#46604b';
-      const delay = .4 + Math.random() * (releaseWindow - .4);
+      const delay = .08 + Math.random() * (releaseWindow - .08);
       needles.push({ char, x, y, reach, color, trunk, delay });
     });
   });
 
-  // Leave the evergreen alone through the line and numeral entrance.
-  let age = -2.5;
+  let age = 0;
   let w, h, step, pile, drawLeaves;
   function resize(width, viewHeight) {
     w = width;
     h = viewHeight;
     step = min(.46 * h / tree.length, w / 51);
     pile?.resize(w / (2 * step));
+    return step;
+  }
+
+  function dropLeaves() {
+    if (pile) return;
+    pile = makeLeaves(w / (2 * step));
+    drawLeaves = makeLeafRenderer(tree.join(''));
   }
 
   function draw(time, dt, still) {
-    if (!still) age += dt;
-    if (age >= 0 && !pile) {
-      pile = makeLeaves(w / (2 * step));
-      drawLeaves = makeLeafRenderer(tree.join(''));
-    }
-    if (still && pile) age = releaseWindow;
+    if (pile) age = still ? releaseWindow : age + dt;
 
     ctx.clearRect(0, h / 2, w, h / 2);
     ctx.save();
@@ -225,7 +226,7 @@ export function makeSpruce(ctx) {
   }
 
   return {
-    draw, resize,
+    draw, resize, dropLeaves,
     get active() { return pile && (age < releaseWindow || pile.moving); }
   };
 }
