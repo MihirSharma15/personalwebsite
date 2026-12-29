@@ -25,10 +25,13 @@
 }
 
 .numerals {
+  --lift: min(4svh, 3rem);
   display: flex;
   gap: 3.2%;
+  width: 58%;
+  margin-inline: auto;
   overflow: hidden;
-  padding-top: 6%;
+  padding-block: 6% var(--lift);
 }
 
 .numerals svg {
@@ -49,7 +52,7 @@
 
 .caption {
   position: absolute;
-  inset: calc(100% + min(2svh, 1.4rem)) 0 auto;
+  inset: calc(100% + min(1svh, .6rem)) 0 auto;
   font: italic clamp(1.25rem, 3svh, 2rem)/1.1 'EB Garamond', Garamond, Georgia, serif;
 }
 
@@ -68,8 +71,8 @@
 }
 
 @keyframes jump {
-  0%   { opacity: 0; transform: translateY(101%); animation-timing-function: cubic-bezier(.18, .66, .3, 1); }
-  57%  { opacity: 1; transform: translateY(-9%); animation-timing-function: ease-in; }
+  0%   { opacity: 0; transform: translateY(calc(101% + var(--lift))); animation-timing-function: cubic-bezier(.18, .66, .3, 1); }
+  57%  { opacity: 1; transform: translateY(-19%); animation-timing-function: ease-in; }
   82%  { transform: translateY(0); animation-timing-function: ease-out; }
   91%  { transform: translateY(-1.4%); }
   100% { transform: translateY(0); }
