@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import LoadingState from './LoadingState';
 
 const routes = [
@@ -15,8 +15,9 @@ const routes = [
 export default function Manuscript({ children }) {
   const pathname = usePathname();
   const isTravel = pathname === '/travel';
-  const isKindle = pathname === '/kindle' || pathname.startsWith('/kindle/');
-  const usesManuscript = !isTravel && !isKindle && pathname !== '/carthing' && pathname !== '/danielle';
+  const isKindle = useSelectedLayoutSegment() === 'kindle';
+  // Unknown paths have their own scene and must never wait for manuscript-ready.
+  const usesManuscript = !isTravel && (pathname === '/quote' || routes.some(([href]) => href === pathname));
   const [isReady, setIsReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const rendererRef = useRef(null);
