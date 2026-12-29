@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import { submit, administer, snapshot } from '../src/lib/carthing/service.js';
+import { blank } from '../src/lib/carthing/storage.js';
+import { prepare } from '../src/lib/carthing/image.js';
+import { errorFor, MAX_BODY, MAX_FILE, count } from '../src/lib/carthing/schema.js';
+
+const device = randomBytes(32).toString('hex'),
+  owner = randomBytes(32).toString('hex');
+const sha = (value) => createHash('sha256').update(value).digest('hex');
+process.env.CARTHING_DEVICE_SHA256 = sha(device);
+process.env.CARTHING_OWNER_SHA256 = sha(owner);
+const url = 'https://example.invalid';
+const photo = await sharp({ create: { width: 1600, height: 800, channels: 3, background: '#ef9231' } })
+  .jpeg()
+  .withMetadata({ orientation: 6 })
+  .toBuffer();
+function memory() {
+  const state = blank(),
+    files = new Map();
+  return {
+    state,
+    files,
+    async load() {
+      return { value: state };
+    },
+    async update(f) {
+      return f(state);
+    },
+    async fetch(id) {
+      return files.get(id);
+    },
+    async stage(id, x) {
+      files.set(id, x);
+    },
+    async clear(id) {
+      files.delete(id);
+    },
+    async signal() {},
+    async hint() {
+      return null;
+    },
+  };
+}
+function send(key = randomUUID(), edits = {}, image = photo) {
+  const body = new FormData();
+  for (const [k, v] of Object.entries({
+    name: '  Maya ',
+    message: '<img onerror="test">',
+    permission: 'true',
+    ...edits,
+  }))
+    body.set(k, v);
+  body.append('photo', new Blob([image]), 'input.jpg');
+  return new Request(url, { method: 'POST', headers: { 'Idempotency-Key': key }, body });
+}
+const read = (token = device, headers = {}) =>
+  new Request(url, { headers: { Authorization: 'Bearer ' + token, ...headers } });
+const manage = (action, id, token = owner) =>
+  new Request(url, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ action, id }),
+  });
+test('Unicode graphemes and non-printing names', () => {
+  assert.equal(count('👨‍👩‍👧‍👦'), 1);
+  assert.ok(!errorFor('name', 'M'.repeat(32)));
+  for (const bad of ['', '  ', '\u200b', '\x01name', 'A'.repeat(33)]) assert.ok(errorFor('name', bad));
+  assert.ok(errorFor('message', '🤳'.repeat(121)));
+});
+test('EXIF rotation, metadata stripping, dimensions, invalid and oversized inputs', async () => {
+  const output = await prepare(photo);
+  const meta = await sharp(output).metadata();
+  assert.deepEqual(
+    [meta.width, meta.height, meta.format, meta.exif, meta.icc],
+    [240, 480, 'jpeg', undefined, undefined],
+  );
+  assert.ok(output.length <= 163840);
+  for (const bytes of [
+    Buffer.from('<svg/>'),
+    photo.subarray(0, 100),
+    Buffer.from('GIF89a'),
+    Buffer.alloc(MAX_FILE + 1),
+  ])
+    await assert.rejects(prepare(bytes));
+  const huge = await sharp({ create: { width: 4001, height: 4000, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  await assert.rejects(prepare(huge), { status: 415 });
+  const raw = Buffer.alloc(48);
+  raw[0] = 255;
+  const animated = await sharp(raw, { raw: { width: 2, height: 8, channels: 3, pageHeight: 4 } })
+    .webp({ delay: [200, 200] })
+    .toBuffer();
+  await assert.rejects(prepare(animated), { status: 415 });
+});
+test('validation, body limits, rate limit, status and pause', async () => {
+  const db = memory();
+  await assert.rejects(submit(send(undefined, { permission: 'false' }), db), { status: 422 });
+  await assert.rejects(submit(send(undefined, {}, Buffer.alloc(MAX_BODY)), db), { status: 413 });
+  await assert.rejects(submit(send(undefined, { photo: 'duplicate' }), db), { status: 422 });
+  await administer(manage('pause'), db);
+  await assert.rejects(submit(send(), db), { code: 'paused' });
+  await administer(manage('resume'), db);
+  for (let n = 0; n < 5; n++) await submit(send(), db);
+  await assert.rejects(submit(send(), db), { status: 429 });
+});
+test('racing retries converge, newest only, no album, literal text, withdrawal and expiry', async () => {
+  const db = memory(),
+    key = randomUUID();
+  const pair = await Promise.all([submit(send(key), db), submit(send(key), db)]);
+  assert.deepEqual(pair.map((p) => p.status).sort(), [200, 201]);
+  assert.deepEqual(pair[0].receipt, pair[1].receipt);
+  assert.equal(db.files.size, 1);
+  await assert.rejects(submit(send(key, { name: 'Other' }), db), { status: 409 });
+  const first = await snapshot(read(), db);
+  assert.equal(first.latestDrop.name, 'Maya');
+  assert.equal(first.latestDrop.message, '<img onerror="test">');
+  assert.ok(!('items' in first));
+  assert.equal(first.latestDrop.sha256, sha(Buffer.from(first.latestDrop.photo, 'base64')));
+  const next = await submit(send(), db);
+  assert.equal(db.files.size, 1);
+  assert.equal((await snapshot(read(), db)).latestDrop.id, next.receipt.id);
+  assert.equal((await submit(send(key), db)).status, 200);
+  await administer(manage('withdraw', next.receipt.id), db);
+  assert.equal((await snapshot(read(), db)).latestDrop, null);
+  await submit(send(), db);
+  db.state.latest.expires = Date.now() - 5;
+  assert.equal((await snapshot(read(), db)).latestDrop, null);
+  assert.equal(db.files.size, 0);
+});
+test('roles and revocation', async () => {
+  const db = memory();
+  for (const wrong of [new Request(url), read(owner)])
+    await assert.rejects(snapshot(wrong, db), { status: 401 });
+  await assert.rejects(administer(manage('pause', null, device), db), { status: 401 });
+  await administer(manage('revoke'), db);
+  await assert.rejects(snapshot(read(), db), { status: 403 });
+  await administer(manage('enable'), db);
+  assert.equal((await snapshot(read(), db)).latestDrop, null);
+});

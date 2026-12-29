@@ -1,0 +1,21 @@
+# Photo Drop
+
+The standalone form lives at /carthing. Edit the optional story object in src/app/carthing/page.jsx to add an introduction or device photo. The preview uses a locally served Satoshi webfont from Fontshare and original procedural artwork. The frame uses the same type and artwork.
+
+## Run and verify
+
+Use a current Node 22 or 24 release. Run `npm ci`, `node --test tests/carthing.test.mjs`, `npm run build`, then `npm start`. Without private configuration the page renders and the API returns 503. Tests use synthetic images and an in-memory store.
+
+## Production configuration
+
+Connect a **private** Vercel Blob store to the personalwebsite project. Provide BLOB_READ_WRITE_TOKEN on the server only. Generate two independent random 32-byte tokens as lowercase hex. Store the SHA-256 of each 64-character token string, without a trailing newline, as the production sensitive variables CARTHING_DEVICE_SHA256 and CARTHING_OWNER_SHA256. Give only the read token to the Pi. Keep the owner token off the Pi and out of Git. Redeploy after rotation. Never use a NEXT_PUBLIC variable. Use separate credentials and storage for preview tests.
+
+## Version 1
+
+- Anonymous multipart POST /api/carthing/v1/submissions accepts one photo, name, optional message, permission=true and a random UUID v4 Idempotency-Key header. Identical retries return the same receipt. The receipt is a reference for removal, never a read credential.
+- GET /api/carthing/v1/device requires the device bearer token. It returns the current revision and latestDrop or null. The prepared JPEG is included as base64 to avoid a second request or a public image URL. If-None-Match accepts a quoted revision. A runtime-cache hint speeds up checks without carrying media or contributor data. Force a full read after reconnect and every ten minutes. An expired or disabled device cannot read new content.
+- POST /api/carthing/v1/owner takes the owner bearer and JSON with action status, pause, resume, revoke, enable or withdraw. For withdraw include the receipt id. Revocation applies to subsequent reads. Rotate a lost device token before re-enabling it. Restore this page independently by reverting the feature commit after pausing intake.
+
+No SQL service is needed. The first accepted reservation creates private carthing/v1/state.json with schema 1. ETag preconditions serialize updates. Never reset revision or reuse the namespace across devices. A receipt, fingerprint and pseudonymous rate counters are pruned after 24 hours on subsequent changes. Temporary guest files under carthing/v1/guest carry a one-day Blob TTL as a backstop. Older media is deleted on supersession or withdrawal. The API refuses expired data immediately. Provider TTL cleanup is asynchronous and the application keeps no backups. The website never holds the owner album.
+
+Admission is open. Start at five attempts per source per ten minutes and 100 overall per rolling day. Monitor the project's shared Hobby quotas, especially invocations and Blob operations. The device checks about every five seconds while online. If the API is unavailable, the cached owner album continues. A production smoke test should check anonymous denial on the read and owner endpoints, send a synthetic image, confirm a receipt, verify interruption on the frame and withdraw that receipt. Avoid logging bodies and tokens.

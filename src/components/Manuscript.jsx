@@ -16,7 +16,7 @@ export default function Manuscript({ children }) {
   const pathname = usePathname();
   const isTravel = pathname === '/travel';
   const isKindle = pathname === '/kindle' || pathname.startsWith('/kindle/');
-  const usesManuscript = !isTravel && !isKindle && pathname !== '/danielle';
+  const usesManuscript = !isTravel && !isKindle && pathname !== '/carthing' && pathname !== '/danielle';
   const [isReady, setIsReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const rendererRef = useRef(null);
