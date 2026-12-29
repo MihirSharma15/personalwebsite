@@ -3,7 +3,7 @@
 The form lives at [/carthing](https://mihirsharma.dev/carthing) and keeps the site's navigation.
 
 - **Photo** opens the file picker from the Car Thing screen. Choosing a photo advances to the message. The draft stays in the browser until the sender presses **Send photo**.
-- **Message** shows a smaller live preview with the name and optional note. The Photo tab lets the sender change the image. A new image requires fresh permission.
+- **Message** shows a smaller live preview with the name and optional note. **Before you send** opens an optional explanation of permission and visibility. Pressing **Send photo** confirms permission for the current photo. **Try again** retries the same submission.
 - **Status** shows a receipt and removal link after acceptance, or a retry and an option to edit after a failure. Acceptance doesn't guarantee that the frame displayed the photo.
 
 The preview uses the same locally served Satoshi webfont from Fontshare and grain artwork as the frame. Motion respects the browser's reduced motion preference. Edit `Story` in `src/app/carthing/page.jsx` for the **What is this?** dropdown on the Photo step. **How it works** keeps visibility, storage and removal details available on every step.

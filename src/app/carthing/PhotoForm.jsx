@@ -1,12 +1,33 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Copy, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, Info, X } from 'lucide-react';
 import { count, errorFor } from '@/lib/carthing/schema';
 import { preview, rejection, upload } from './upload';
 import CarThing from './CarThing';
 
 const steps = ['Photo', 'Message', 'Status'];
+
+function InfoDialog({ ref, id, title, children }) {
+  return (
+    <dialog
+      ref={ref}
+      id={id}
+      aria-labelledby={id + '-title'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <div>
+        <button type="button" aria-label="Close" onClick={() => ref.current.close()}>
+          <X size={20} />
+        </button>
+        <h2 id={id + '-title'}>{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  );
+}
 
 function Receipt({ id, restart }) {
   const [copied, setCopied] = useState(false);
@@ -54,7 +75,6 @@ export default function PhotoForm({ story, children }) {
   const [photo, setPhoto] = useState(null);
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
-  const [permission, setPermission] = useState(false);
   const [errors, setErrors] = useState({});
   const [receipt, setReceipt] = useState(null);
   const [busy, setBusy] = useState('');
@@ -64,6 +84,7 @@ export default function PhotoForm({ story, children }) {
     device = useRef(null),
     tabs = useRef(null);
   const dialog = useRef(null),
+    notice = useRef(null),
     key = useRef(null),
     lock = useRef(false),
     origin = useRef(null);
@@ -128,7 +149,6 @@ export default function PhotoForm({ story, children }) {
     if (!files?.length || lock.current) return;
     key.current = null;
     setPhoto(null);
-    setPermission(false);
     setErrors({});
     lock.current = true;
     setBusy('Preparing…');
@@ -147,7 +167,6 @@ export default function PhotoForm({ story, children }) {
   }
   function clear() {
     setPhoto(null);
-    setPermission(false);
     setErrors({});
     key.current = null;
     picker.current?.focus();
@@ -175,7 +194,6 @@ export default function PhotoForm({ story, children }) {
     const issues = {
       name: errorFor('name', name),
       message: errorFor('message', message),
-      permission: !permission && 'Confirm you have permission to share this photo.',
     };
     const first = Object.keys(issues).find((k) => issues[k]);
     if (first) {
@@ -186,11 +204,11 @@ export default function PhotoForm({ story, children }) {
     lock.current = true;
     setBusy('Sending…');
     try {
-      const form = new FormData();
+      // Only the Send and Try again buttons carry the permission field.
+      const form = new FormData(e.currentTarget, e.nativeEvent.submitter);
       form.set('photo', photo.file, 'photo');
       form.set('name', name);
       form.set('message', message);
-      form.set('permission', 'true');
       key.current ??= crypto.randomUUID();
       const { res, result } = await upload(form, key.current, () => setBusy('Retrying once…'));
       if (!res.ok || !result.id) return fail(rejection(res, result));
@@ -198,7 +216,6 @@ export default function PhotoForm({ story, children }) {
       setPhoto(null);
       setName('');
       setMessage('');
-      setPermission(false);
       setErrors({});
       move(2);
     } catch {
@@ -350,28 +367,27 @@ export default function PhotoForm({ story, children }) {
             <fieldset disabled={!!busy}>
               {field('name', 'Your name', name, setName, 32)}
               {field('message', 'Message', message, setMessage, 120)}
-              <label className="drop-permission">
-                <input
-                  type="checkbox"
-                  id="drop-permission"
-                  required
-                  checked={permission}
-                  aria-invalid={!!errors.permission}
-                  aria-describedby="permission-error"
-                  onChange={(e) => {
-                    edit('permission');
-                    setPermission(e.target.checked);
-                  }}
-                />
-                <span>
-                  I have permission to share this photo. Anyone nearby can see it once. It won’t join the
-                  album.
-                </span>
-              </label>
-              <p id="permission-error" className="drop-error" role="alert">
-                {errors.permission}
-              </p>
-              <button type="submit" className="drop-send">
+              <button
+                type="button"
+                className="drop-notice"
+                aria-haspopup="dialog"
+                aria-controls="before-send"
+                aria-labelledby="notice-label"
+                aria-describedby="notice-detail"
+                onClick={() => notice.current.showModal()}
+              >
+                <Info size={16} aria-hidden="true" />
+                <span id="notice-label">Before you send</span>
+                <span id="notice-detail">By sending, you confirm it’s yours to share.</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="submit"
+                name="permission"
+                value="true"
+                className="drop-send"
+                aria-describedby="notice-detail"
+              >
                 <span aria-live="polite">{busy || 'Send photo'}</span>
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
@@ -393,7 +409,7 @@ export default function PhotoForm({ story, children }) {
               <div className="drop-result">
                 <h2 id="drop-outcome">Couldn’t send</h2>
                 <p role="alert">{errors.general}</p>
-                <button className="drop-send" type="submit" disabled={!!busy}>
+                <button className="drop-send" type="submit" name="permission" value="true" disabled={!!busy}>
                   <span aria-live="polite">{busy || 'Try again'}</span>
                   <ArrowRight size={18} aria-hidden="true" />
                 </button>
@@ -422,24 +438,26 @@ export default function PhotoForm({ story, children }) {
             {story}
           </details>
         )}
-        <button className="drop-about" type="button" onClick={() => dialog.current.showModal()}>
+        <button
+          className="drop-about"
+          type="button"
+          aria-haspopup="dialog"
+          aria-controls="about-drop"
+          onClick={() => dialog.current.showModal()}
+        >
           How it works
         </button>
       </footer>
-      <dialog
-        ref={dialog}
-        aria-labelledby="about-drop"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) dialog.current.close();
-        }}
-      >
-        <div>
-          <button type="button" aria-label="Close" onClick={() => dialog.current.close()}>
-            <X size={20} />
-          </button>
-          {children}
-        </div>
-      </dialog>
+      <InfoDialog ref={notice} id="before-send" title="Before you send">
+        <p>
+          Only send a photo you have permission to share. Anyone near my frame can see it, along with your
+          name and message.
+        </p>
+        <p>Your photo can appear once for 12 seconds. It won’t be added to my album.</p>
+      </InfoDialog>
+      <InfoDialog ref={dialog} id="about-drop" title="How it works">
+        {children}
+      </InfoDialog>
     </>
   );
 }

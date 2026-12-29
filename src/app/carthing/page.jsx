@@ -30,7 +30,6 @@ export default function CarThingPage() {
   return (
     <main className="photo-drop">
       <PhotoForm story={<Story />}>
-        <h2 id="about-drop">How it works</h2>
         <p>
           Choose a photo and add your name. Your photo can appear once on my Spotify Car Thing for 12 seconds,
           then my album resumes. Anyone nearby can see it. There’s no review or public gallery.
