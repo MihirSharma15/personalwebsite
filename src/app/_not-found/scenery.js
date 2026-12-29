@@ -84,14 +84,11 @@ function composeSky(ctx, w, h, scale) {
   };
 }
 
-export function paintLandscape(canvas, button) {
+export function paintLandscape(canvas) {
   const ctx = canvas.getContext('2d');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const spruce = makeSpruce(ctx);
-  const ground = button.parentElement;
-  const events = new AbortController();
-  const { signal } = events;
-  let frame, sky, last = 0, previous;
+  let frame, sky, last = 0;
   const start = performance.now();
 
   function paint(now) {
@@ -118,37 +115,17 @@ export function paintLandscape(canvas, button) {
     canvas.height = Math.ceil(h * scale);
     ctx.scale(scale, scale);
     sky = composeSky(ctx, w, h, scale);
-    button.style.setProperty('--cell', spruce.resize(w, h) + 'px');
-    previous = null;
+    spruce.resize(w, h);
     paint(performance.now());
     if (!motion.matches) frame = requestAnimationFrame(tick);
   }
 
-  button.addEventListener('click', () => {
-    spruce.toggle();
-    button.toggleAttribute('data-bare', spruce.bare);
-    button.setAttribute('aria-label', spruce.bare ? 'Restore the spruce leaves' : 'Shake the spruce to drop its leaves');
-    paint(performance.now());
-  }, { signal });
-
-  function sweep(event) {
-    if (!spruce.bare || !event.isPrimary) return;
-    const next = { x: event.clientX, y: event.clientY, time: event.timeStamp };
-    const connected = event.type === 'pointermove' && previous && next.time - previous.time < 100;
-    spruce.scatter(connected ? previous : next, next, event.pointerType === 'touch' ? 48 : 36);
-    previous = next;
-    if (motion.matches) paint(performance.now());
-  }
-  ground.addEventListener('pointermove', sweep, { signal });
-  ground.addEventListener('pointerdown', sweep, { signal });
-  ground.addEventListener('pointerleave', () => { previous = null; }, { signal });
-
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  motion.addEventListener('change', resize, { signal });
+  motion.addEventListener('change', resize);
   return () => {
     observer.disconnect();
     cancelAnimationFrame(frame);
-    events.abort();
+    motion.removeEventListener('change', resize);
   };
 }

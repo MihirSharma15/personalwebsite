@@ -14,45 +14,6 @@
   pointer-events: none;
 }
 
-.ground {
-  position: absolute;
-  inset: 50% 0 0;
-  touch-action: pinch-zoom;
-}
-
-.ground button {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  height: calc(84 * var(--cell));
-  width: calc(58 * var(--cell));
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.ground button:focus-visible {
-  outline: 1px dashed #46604b;
-  outline-offset: -4px;
-}
-
-.ground button:not(:focus-visible) {
-  clip-path: polygon(35% 0, 65% 0, 100% 90%, 60% 90%, 60% 100%, 40% 100%, 40% 90%, 0 90%);
-}
-
-/* Leave the pile below the branches free for touch and pointer sweeps. */
-.ground button[data-bare] {
-  bottom: calc(24 * var(--cell));
-  height: calc(60 * var(--cell));
-  width: calc(48 * var(--cell));
-}
-
-.ground button[data-bare]:not(:focus-visible) {
-  clip-path: polygon(35% 0, 65% 0, 100% 100%, 0 100%);
-}
-
 .title {
   position: absolute;
   left: 50%;

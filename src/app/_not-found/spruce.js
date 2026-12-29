@@ -100,7 +100,8 @@ const boughs = [
 
 const mono = 'px ui-monospace, Menlo, Consolas, monospace';
 const height = tree.length - 1;
-const { sin, cos, abs, min, max } = Math;
+const { sin, cos, abs, min } = Math;
+const releaseWindow = 4;
 
 function winterWood() {
   const wood = [];
@@ -146,39 +147,38 @@ export function makeSpruce(ctx) {
       const y = height - j;
       const reach = min(1, abs(x) / (3 + j * .29));
       const color = 'MWK@#'.includes(char) ? '#152e25' : '%&X|'.includes(char) ? '#264638' : '#46604b';
-      needles.push({ char, x, y, reach, color, trunk, delay: .08 + Math.random() * .31 });
+      const delay = .4 + Math.random() * (releaseWindow - .4);
+      needles.push({ char, x, y, reach, color, trunk, delay });
     });
   });
 
-  let w, h, step, pile, age, drawLeaves;
+  // Leave the evergreen alone through the line and numeral entrance.
+  let age = -2.5;
+  let w, h, step, pile, drawLeaves;
   function resize(width, viewHeight) {
     w = width;
     h = viewHeight;
     step = min(.46 * h / tree.length, w / 51);
     pile?.resize(w / (2 * step));
-    return step;
-  }
-
-  function toggle() {
-    if (pile && age < 1.2) return;
-    drawLeaves ??= makeLeafRenderer(tree.join(''));
-    pile = pile ? null : makeLeaves(w / (2 * step));
-    for (const needle of needles) needle.released = false;
-    age = 0;
   }
 
   function draw(time, dt, still) {
+    if (!still) age += dt;
+    if (age >= 0 && !pile) {
+      pile = makeLeaves(w / (2 * step));
+      drawLeaves = makeLeafRenderer(tree.join(''));
+    }
+    if (still && pile) age = releaseWindow;
+
     ctx.clearRect(0, h / 2, w, h / 2);
     ctx.save();
     ctx.translate(w / 2, h);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const wind = 1.15 + 1.65 * sin(time * 1.24) + .63 * sin(time * 2.3);
-    if (pile) age = still ? 2 : age + dt;
-    // The lower trunk stays planted while the crown whips back and forth.
-    const shake = pile && age < .8 ? 7 * sin(age * 32) * (1 - age / .8) ** 2 : 0;
-    const bend = y => wind * (y / height) ** 2 + shake * (y / height);
+    const bend = y => wind * (y / height) ** 2;
     if (pile) {
+      ctx.globalAlpha = min(1, age / 1.6);
       ctx.fillStyle = '#4f3926';
       let previousSize;
       for (const { x, y, char, size } of wood) {
@@ -197,40 +197,35 @@ export function makeSpruce(ctx) {
           ctx.fillText('|', step * (x + width), -step * y);
         }
       }
+      ctx.globalAlpha = 1;
     }
 
-    if (!pile || age - dt < .4 || still) {
+    if (age - dt <= releaseWindow) {
       ctx.font = 'bold ' + step * 1.94 + mono;
       for (const needle of needles) {
-        if (needle.released || (pile && needle.trunk)) continue;
+        if (needle.released || (needle.trunk && age >= 1.6)) continue;
         const { char, x, y, reach, color, delay } = needle;
         const gust = sin(time * 2.5 + y * .27 - x * .23) * reach;
         const px = x + bend(y) + .49 * gust;
-        const py = y + .46 * gust + shake * x * .014;
-        if (pile && age >= delay) {
-          pile.release(char, px, py, still ? 0 : 37 * cos(age * 32) * (y / height));
+        const py = y + .46 * gust;
+        if (!needle.trunk && age >= delay) {
+          pile.release(char, px, py);
           needle.released = true;
           continue;
         }
-        ctx.fillStyle = pile && age > delay * .46 ? '#b86523' : color;
+        ctx.fillStyle = !needle.trunk && age > delay * .65 ? '#b86523' : color;
         ctx.fillText(char, px * step, -py * step);
       }
     }
     if (pile) {
-      pile.advance(still ? 2 : dt);
+      pile.advance(still ? 10 : dt);
       drawLeaves(ctx, step, pile.leaves);
     }
     ctx.restore();
   }
 
   return {
-    draw, resize, toggle,
-    get bare() { return Boolean(pile); },
-    get active() { return pile && (age < 1.2 || pile.moving); },
-    scatter(from, to, radius) {
-      if (!pile) return;
-      const local = point => ({ x: (point.x - w / 2) / step, y: (h - point.y) / step });
-      pile.scatter(local(from), local(to), max(8, radius / step));
-    }
+    draw, resize,
+    get active() { return pile && (age < releaseWindow || pile.moving); }
   };
 }
