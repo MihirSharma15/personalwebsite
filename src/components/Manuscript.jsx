@@ -26,6 +26,7 @@ export default function Manuscript({ children }) {
   const [isReady, setIsReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [quirksOpen, setQuirksOpen] = useState(false);
+  const navToggle = useRef(null);
   const quirksRef = useRef(null);
   const quirksButton = useRef(null);
   const rendererRef = useRef(null);
@@ -42,11 +43,8 @@ export default function Manuscript({ children }) {
   }, [pathname, isTravel]);
 
   useEffect(() => {
-    document.body.classList.toggle('nav-open', navOpen);
-  }, [navOpen]);
-
-  useEffect(() => {
     if (!navOpen && !quirksOpen) return;
+    const mobile = window.matchMedia('(max-width: 600px), (max-height: 480px) and (pointer: coarse)');
     function onKey(event) {
       if (event.key !== 'Escape') return;
       if (quirksOpen) {
@@ -54,15 +52,18 @@ export default function Manuscript({ children }) {
         quirksButton.current?.focus();
       } else {
         setNavOpen(false);
+        navToggle.current?.focus({ preventScroll: true });
       }
     }
     function onOutside(event) {
       if (!quirksRef.current?.contains(event.target)) setQuirksOpen(false);
     }
+    mobile.addEventListener('change', closeNav);
     window.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onOutside);
     document.addEventListener('focusin', onOutside);
     return () => {
+      mobile.removeEventListener('change', closeNav);
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onOutside);
       document.removeEventListener('focusin', onOutside);
@@ -97,14 +98,23 @@ export default function Manuscript({ children }) {
 
   return (
     <>
-      {children}
+      <div className="page-content" inert={navOpen}>{children}</div>
       <div className={`loading-overlay${isReady || !usesManuscript ? ' loading-overlay--complete' : ''}`} aria-hidden={isReady || !usesManuscript}>
         {!isReady && usesManuscript && <LoadingState />}
       </div>
       <canvas id="manuscript" hidden={!usesManuscript} />
-      <button className="nav-toggle" aria-label={navOpen ? 'Close menu' : 'Open menu'} aria-expanded={navOpen} aria-controls="section-nav" onClick={() => navOpen ? closeNav() : setNavOpen(true)}><span /><span /><span /></button>
-      <div className="nav-scrim" onClick={closeNav} />
-      <nav className="section-nav" id="section-nav"><div className="nav-links">
+      <button
+        ref={navToggle}
+        type="button"
+        className="nav-toggle"
+        aria-label={navOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={navOpen}
+        aria-controls="section-nav"
+        onClick={() => navOpen ? closeNav() : setNavOpen(true)}
+      >
+        <span /><span /><span />
+      </button>
+      <nav className="section-nav" id="section-nav" aria-label="Main"><div className="nav-links">
         {routes.map(([href, id, label]) => <Link href={href} data-route={id} aria-current={pathname === href ? 'page' : undefined} onClick={closeNav} key={id}>{label}</Link>)}
         <div className="quirks" ref={quirksRef}>
           <button
@@ -125,7 +135,7 @@ export default function Manuscript({ children }) {
           </div>
         </div>
       </div></nav>
-      <nav className="links">
+      <nav className="links" inert={navOpen}>
         <a href="mailto:mihirxsharma15@gmail.com">mihirxsharma15 [at] gmail [dot] com</a>
         <a href="https://www.linkedin.com/in/MihirSharma15" target="_blank" rel="noopener">LinkedIn</a>
         <a href="https://x.com/mihirsharma2005" target="_blank" rel="noopener">X</a>

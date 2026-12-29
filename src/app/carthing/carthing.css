@@ -748,13 +748,6 @@ body:has(.drop-story) {
   }
 }
 @media (max-width: 600px) {
-  body:not(.nav-open) .photo-drop ~ .section-nav {
-    visibility: hidden;
-    box-shadow: none;
-    transition:
-      transform 0.28s ease,
-      visibility 0s 0.28s;
-  }
   .photo-drop::before {
     min-height: 60px;
   }

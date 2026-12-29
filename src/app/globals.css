@@ -30,20 +30,92 @@ body.non-home .links { display: none; }
 .quirks button[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
 #quirks-links { position: absolute; top: calc(100% + 9px); right: -12px; padding: 4px 0; background: #f4eee0; border: 1px solid #2a1a0a21; border-radius: 6px; box-shadow: 0 4px 12px #2a1a0a0d; }
 #quirks-links a { display: block; padding: 7px 14px; white-space: nowrap; }
-.nav-toggle, .nav-scrim { display: none; }
+.page-content { display: contents; }
+.nav-toggle { display: none; }
 @media (hover: hover) { .links a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; } .section-nav :is(a, button):hover { opacity: 1; color: #c4402a; text-decoration: underline; text-underline-offset: 3px; } }
 @media (max-width: 600px) {
   .links { flex-direction: column; justify-content: center; gap: 6px; bottom: 14px; padding: 0 24px; font-size: 13px; }
-  .nav-toggle { position: fixed; top: 14px; right: 14px; z-index: 40; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: none; border-radius: 10px; background: rgba(244, 238, 224, 0.6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .nav-toggle span { display: block; width: 18px; height: 1.5px; background: #2a1a0a; opacity: 0.75; transition: transform 0.25s ease, opacity 0.2s ease; }
-  body.nav-open .nav-toggle span:nth-child(1) { transform: translateY(6.5px) rotate(45deg); } body.nav-open .nav-toggle span:nth-child(2) { opacity: 0; } body.nav-open .nav-toggle span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
-  .nav-scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(42, 26, 10, 0.18); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; } body.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
-  .section-nav { top: 0; left: auto; right: 0; width: min(260px, 78vw); height: 100%; padding: 0; z-index: 30; background: #f4eee0; border-left: 1px solid rgba(42, 26, 10, 0.12); box-shadow: -8px 0 24px rgba(42, 26, 10, 0.1); transform: translateX(100%); transition: transform 0.28s ease; }
-  body:not(.nav-open) .section-nav { visibility: hidden; transition: transform 0.28s ease, visibility 0s 0.28s; }
-  body.nav-open .section-nav { transform: translateX(0); } .section-nav .nav-links { flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 78px 26px 20px; overflow-y: auto; } .section-nav :is(a, button) { width: 100%; padding: 11px 0; font-size: 17px; opacity: 0.75; }
-  .quirks { display: block; width: 100%; }
-  #quirks-links { position: static; padding: 0 0 0 16px; border: none; box-shadow: none; }
-  #quirks-links a { padding: 11px 0; }
+}
+@media (max-width: 600px), (max-height: 480px) and (pointer: coarse) {
+  html:has(.nav-toggle[aria-expanded="true"]) { overflow: hidden; }
+  .nav-toggle {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    z-index: 40;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(244, 238, 224, 0.6);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nav-toggle span { width: 20px; height: 1.5px; background: #2a1a0a; }
+  .nav-toggle[aria-expanded="true"] { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .nav-toggle[aria-expanded="true"] span:first-child { transform: translateY(6.5px) rotate(45deg); }
+  .nav-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+  .nav-toggle[aria-expanded="true"] span:last-child { transform: translateY(-6.5px) rotate(-45deg); }
+  .section-nav {
+    display: none;
+    inset: 0;
+    z-index: 30;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: max(64px, calc(env(safe-area-inset-top) + 52px)) 20px max(64px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #f4eee0;
+    pointer-events: auto;
+  }
+  .nav-toggle[aria-expanded="true"] + .section-nav { display: flex; }
+  .section-nav .nav-links {
+    flex: none;
+    flex-direction: column;
+    gap: clamp(2px, 1svh, 10px);
+    margin: auto;
+    width: min(100%, 18rem);
+  }
+  .section-nav :is(a, button) {
+    width: 100%;
+    min-height: 44px;
+    padding: .3em 0;
+    font-size: clamp(2rem, min(10.5vw, 6svh), 3rem);
+    line-height: 1.15;
+    letter-spacing: -.015em;
+    text-align: center;
+    opacity: 1;
+  }
+  .section-nav a[aria-current="page"], .quirks:has([aria-current="page"]) button { color: #a13f2c; font-style: italic; }
+  .quirks { width: 100%; }
+  .quirks button { justify-content: center; gap: 12px; padding-left: 20px; }
+  .quirks button::after { width: 8px; height: 8px; }
+  #quirks-links {
+    inset: 100% 0 auto;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+  #quirks-links:not([hidden]) { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  #quirks-links a { width: auto; font-size: 1.375rem; padding: 10px 12px; }
+  .nav-toggle:focus-visible, .section-nav :focus-visible { outline: 2px solid #a13f2c; outline-offset: 2px; }
+  @media (max-height: 480px) {
+    .section-nav { padding: 12px 60px; }
+    .section-nav .nav-links { gap: 0; }
+    .section-nav :is(a, button) { font-size: clamp(1.5rem, 7.75svh, 2rem); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-toggle span { transition: transform 180ms ease-out, opacity 120ms ease-out; }
+    .section-nav .nav-links { animation: menu-in 220ms cubic-bezier(.16, 1, .3, 1); }
+  }
+  @keyframes menu-in { from { opacity: 0; transform: translateY(6px); } }
 }
 .blog-carthing { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 12px; font: 16px/1.25 'EB Garamond', Georgia, serif; color: #613321; text-decoration: none; text-underline-offset: 4px; width: max-content; max-width: 88vw; }
 .blog-carthing-title { display: block; font-size: 23px; color: #2a1a0a; }
