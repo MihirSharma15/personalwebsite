@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { submit, administer, snapshot } from '../src/lib/carthing/service.js';
+import { submit, administer, snapshot, route } from '../src/lib/carthing/service.js';
 import { blank, storage } from '../src/lib/carthing/storage.js';
 import { prepare } from '../src/lib/carthing/image.js';
 import { errorFor, MAX_BODY, MAX_FILE, count } from '../src/lib/carthing/schema.js';
@@ -141,6 +141,48 @@ test('validation, body limits, rate limit, status and pause', async () => {
   await administer(manage('resume'), db);
   for (let n = 0; n < 5; n++) await submit(send(), db);
   await assert.rejects(submit(send(), db), { status: 429 });
+});
+test('a temporary failure on the fifth upload permits one identical retry without a sixth quota slot', async () => {
+  const db = memory(), key = randomUUID();
+  for (let n = 0; n < 4; n++) await submit(send(), db);
+  const stage = db.stage;
+  db.stage = async () => { throw new Error('temporary failure'); };
+  await assert.rejects(submit(send(key), db), /temporary failure/);
+  assert.equal(db.state.rates.length, 5);
+  await assert.rejects(submit(send(key, { message: 'Changed' }), db), { status: 429 });
+  db.stage = stage;
+  const accepted = await submit(send(key), db);
+  assert.equal(accepted.status, 201);
+  assert.equal(db.state.rates.length, 5);
+  assert.deepEqual((await submit(send(key), db)).receipt, accepted.receipt);
+  assert.equal(db.state.requests.length, 5);
+  await assert.rejects(submit(send(), db), { status: 429 });
+});
+test('a failed retry does not permit unlimited attempts with one key', async () => {
+  const db = memory(), key = randomUUID();
+  for (let n = 0; n < 4; n++) await submit(send(), db);
+  db.stage = async () => { throw new Error('temporary failure'); };
+  for (let n = 0; n < 2; n++) await assert.rejects(submit(send(key), db), /temporary failure/);
+  await assert.rejects(submit(send(key), db), { status: 429 });
+});
+test('transient upload errors have a safe matching reference and stage without user data', async (t) => {
+  const old = process.env.BLOB_READ_WRITE_TOKEN;
+  process.env.BLOB_READ_WRITE_TOKEN = 'local-test-only';
+  t.after(() => {
+    if (old === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = old;
+  });
+  const log = t.mock.method(console, 'warn', () => {});
+  t.mock.method(storage, 'update', async () => { throw new Error('private provider details'); });
+  const res = await route(submit)(send());
+  const info = await res.json();
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('retry-after'), '5');
+  assert.match(info.reference, /^[0-9a-f]{8}$/);
+  assert.deepEqual(info, { error: 'retry', reference: info.reference });
+  assert.deepEqual(log.mock.calls[0].arguments, [
+    'Photo upload failed', { reference: info.reference, step: 'reserve', status: 503, code: 'retry' },
+  ]);
 });
 test('racing retries converge, newest only, no album, literal text, withdrawal and expiry', async () => {
   const db = memory(),

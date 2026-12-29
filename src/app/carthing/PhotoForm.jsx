@@ -4,6 +4,31 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Copy, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { count, errorFor, normalize, MAX_FILE } from '@/lib/carthing/schema';
 
+async function upload(form, key, onRetry) {
+  // A lost response can mean the server already accepted this exact photo.
+  // Reuse both the payload and the key so the server returns its original receipt.
+  for (let attempt = 0; ; attempt++) {
+    let delay = 1;
+    try {
+      const res = await fetch('/api/carthing/v1/submissions', {
+        method: 'POST',
+        body: form,
+        headers: { 'Idempotency-Key': key },
+        signal: AbortSignal.timeout(30000),
+      });
+      const result = (await res.json().catch(() => null)) || {};
+      delay = Number(res.headers.get('retry-after') || 1);
+      const temporary = [408, 500, 502, 503, 504].includes(res.status) || (res.ok && !result.id);
+      if (attempt || !temporary || result.error === 'paused' || !Number.isFinite(delay) || delay > 5)
+        return { res, result };
+    } catch (error) {
+      if (attempt || !navigator.onLine) throw error;
+    }
+    onRetry();
+    await new Promise((resolve) => setTimeout(resolve, Math.max(1, delay) * 1000));
+  }
+}
+
 async function preview(file) {
   const heic = /hei[cf]/i.test(file.type + file.name);
   if (!heic && !/^image\/(jpeg|png|webp)$/.test(file.type)) throw Error('Choose a still JPEG, PNG or WebP.');
@@ -172,13 +197,7 @@ export default function PhotoForm() {
       form.set('message', message);
       form.set('permission', 'true');
       key.current ??= crypto.randomUUID();
-      const res = await fetch('/api/carthing/v1/submissions', {
-        method: 'POST',
-        body: form,
-        headers: { 'Idempotency-Key': key.current },
-        signal: AbortSignal.timeout(30000),
-      });
-      const result = await res.json();
+      const { res, result } = await upload(form, key.current, () => setBusy('Retrying once…'));
       if (res.ok && result.id) {
         setReceipt(result.id);
         setFile(null);
@@ -192,19 +211,31 @@ export default function PhotoForm() {
           Math.max(1, Math.ceil(Number(res.headers.get('retry-after')) / 60)) +
           ' min.',
         paused: 'Photo submissions are paused. Please try again later.',
+        busy: 'The upload service is busy. Your photo is still selected. Try again in a moment.',
+        retry: 'The server couldn’t confirm your upload. Your photo is still selected. Tap Send again.',
+        malformed_form: 'The upload arrived incomplete. Try sending the photo again.',
+        photo_required: 'The photo didn’t come through. Choose it again.',
+        permission_required: 'Confirm you have permission to share this photo.',
+        invalid_key: 'The upload ID was invalid. Choose your photo again to start a new upload.',
         invalid_photo: 'Choose a still JPEG, PNG or WebP under 16 megapixels.',
         changed_submission: 'This attempt changed. Edit a field before sending again.',
         invalid_text: 'Check the length and remove hidden characters.',
       };
-      setErrors({
-        [result.field || 'general']:
-          messages[result.error] ||
-          (res.status === 413
-            ? 'Choose a smaller photo.'
-            : 'Couldn’t send. Your photo is still here. Try again.'),
-      });
+      const reason =
+        messages[result.error] ||
+        (res.status === 413
+          ? 'Choose a smaller photo.'
+          : res.status === 429
+            ? 'Too many attempts. Wait a few minutes and try again.'
+            : 'No upload confirmation. Your photo is still selected. Tap Send again.');
+      const reference = result.reference ? ' Reference ' + result.reference + '.' : '';
+      setErrors({ [result.field || 'general']: reason + reference });
     } catch {
-      setErrors({ general: 'No confirmation yet. Send again to retry safely.' });
+      setErrors({
+        general: navigator.onLine
+          ? 'No confirmation yet. Check your connection and tap Send again.'
+          : 'You’re offline. Reconnect and tap Send again. Your photo is still selected.',
+      });
     } finally {
       lock.current = false;
       setBusy('');

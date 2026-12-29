@@ -42,7 +42,7 @@ function replay(s, key, fingerprint) {
   return { noWrite: true, receipt: old.receipt, status: 200 };
 }
 
-export async function submit(req, db = storage) {
+export async function submit(req, db = storage, trace = {}) {
   const key = req.headers.get('idempotency-key')?.toLowerCase();
   if (!uuid.test(key)) throw new Failure(422, 'invalid_key');
   const type = req.headers.get('content-type') || '';
@@ -75,25 +75,37 @@ export async function submit(req, db = storage) {
     .digest('hex')
     .slice(0, 32);
   const now = Date.now();
+  const attemptId = hash(key + fingerprint).slice(0, 32);
+  trace.step = 'reserve';
   const reserved = await db.update((s) => {
     clean(s, now);
     const duplicate = replay(s, key, fingerprint);
     if (duplicate) return duplicate;
     if (s.paused) throw new Failure(503, 'paused');
     const recent = s.rates.filter((r) => r.at > now - 600000 && r.source === source);
+    // Allow one immediate retry of the exact same upload even on the last
+    // available slot. A new key or different photo still costs a new slot.
+    const previous = recent.find((r) => r.at > now - 90000 && r.attemptId === attemptId && !r.retried);
+    if (previous) {
+      previous.retried = true;
+      return {};
+    }
     if (recent.length >= 5 || s.rates.length >= 100) {
       const retry = recent.length >= 5 ? recent[0].at + 600000 : s.rates[0].at + DAY;
       throw new Failure(429, 'limited', undefined, Math.max(1, Math.ceil((retry - now) / 1000)));
     }
-    s.rates.push({ at: now, source });
+    s.rates.push({ at: now, source, attemptId });
     return {};
   });
   if (reserved.receipt) return reserved;
+  trace.step = 'prepare';
   const jpeg = await prepare(input);
   const id = randomUUID();
+  trace.step = 'store';
   await db.stage(id, { ...fields, sha256: hash(jpeg), photo: jpeg.toString('base64') });
   // If a write times out it may already have committed. The temporary blob's
   // own TTL is the safe cleanup for an ambiguous outcome.
+  trace.step = 'publish';
   const result = await db.update((s) => {
     const duplicate = replay(s, key, fingerprint);
     if (duplicate) return duplicate;
@@ -197,6 +209,7 @@ export async function administer(req, db = storage) {
 const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
 export function route(handler) {
   return async (req) => {
+    const trace = { step: 'receive' };
     try {
       if (
         !process.env.CARTHING_DEVICE_SHA256 ||
@@ -204,7 +217,7 @@ export function route(handler) {
         !process.env.BLOB_READ_WRITE_TOKEN
       )
         throw new Failure(503, 'paused');
-      const result = await handler(req);
+      const result = handler === submit ? await submit(req, storage, trace) : await handler(req);
       if (!result) return new Response(null, { status: 304, headers });
       return Response.json(result.receipt || result, {
         status: result.status || 200,
@@ -215,8 +228,14 @@ export function route(handler) {
       });
     } catch (err) {
       const e = err instanceof Failure ? err : new Failure(503, 'retry', undefined, 5);
+      let reference;
+      if (handler === submit && e.status >= 500 && e.code !== 'paused') {
+        reference = randomUUID().slice(0, 8);
+        // Never log request data, provider messages, access tokens or receipt IDs.
+        console.warn('Photo upload failed', { reference, step: trace.step, status: e.status, code: e.code });
+      }
       return Response.json(
-        { error: e.code, field: e.field },
+        { error: e.code, field: e.field, reference },
         {
           status: e.status,
           headers: {
