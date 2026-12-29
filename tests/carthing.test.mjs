@@ -141,3 +141,11 @@ test('roles and revocation', async () => {
   await administer(manage('enable'), db);
   assert.equal((await snapshot(read(), db)).latestDrop, null);
 });
+
+test('high-entropy guest files get a smaller Bluetooth copy', async () => {
+  const data = await sharp(randomBytes(800 * 480 * 3), { raw: {width: 800, height: 480, channels: 3} })
+    .jpeg({quality:95}).toBuffer();
+  const small = await prepare(data);
+  assert.ok(small.length <= 160 * 1024);
+  assert.ok(small.length < (await prepare(data, true)).length);
+});

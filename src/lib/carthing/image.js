@@ -40,10 +40,14 @@ export async function prepare(data, owner = false) {
       meta.delay?.length
     )
       throw invalid();
+    // The Zero W shares a radio with Wi-Fi. Keep ordinary images at full
+    // quality and shrink only expensive transfers on the interrupt path.
+    const target = owner ? MAX_JPEG : 56 * 1024;
     for (const [width, height, quality] of [
       [800, 480, 84],
       [800, 480, 70],
-      [680, 408, 58],
+      [800, 480, 62],
+      [680, 408, 60],
       [560, 336, 48],
     ]) {
       const jpeg = await source
@@ -55,7 +59,7 @@ export async function prepare(data, owner = false) {
         .jpeg({ quality, mozjpeg: true })
         .timeout({ seconds: 5 })
         .toBuffer();
-      if (jpeg.length <= MAX_JPEG) return jpeg;
+      if (jpeg.length <= target || (width === 560 && jpeg.length <= MAX_JPEG)) return jpeg;
     }
     throw invalid();
   } catch (e) {
