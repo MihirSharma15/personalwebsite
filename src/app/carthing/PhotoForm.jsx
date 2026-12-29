@@ -1,76 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
-import { count, errorFor, normalize, MAX_FILE } from '@/lib/carthing/schema';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Copy, X } from 'lucide-react';
+import { count, errorFor } from '@/lib/carthing/schema';
+import { preview, rejection, upload } from './upload';
+import CarThing from './CarThing';
 
-async function upload(form, key, onRetry) {
-  // A lost response can mean the server already accepted this exact photo.
-  // Reuse both the payload and the key so the server returns its original receipt.
-  for (let attempt = 0; ; attempt++) {
-    let delay = 1;
-    try {
-      const res = await fetch('/api/carthing/v1/submissions', {
-        method: 'POST',
-        body: form,
-        headers: { 'Idempotency-Key': key },
-        signal: AbortSignal.timeout(30000),
-      });
-      const result = (await res.json().catch(() => null)) || {};
-      delay = Number(res.headers.get('retry-after') || 1);
-      const temporary = [408, 500, 502, 503, 504].includes(res.status) || (res.ok && !result.id);
-      if (attempt || !temporary || result.error === 'paused' || !Number.isFinite(delay) || delay > 5)
-        return { res, result };
-    } catch (error) {
-      if (attempt || !navigator.onLine) throw error;
-    }
-    onRetry();
-    await new Promise((resolve) => setTimeout(resolve, Math.max(1, delay) * 1000));
-  }
-}
-
-async function preview(file) {
-  const heic = /hei[cf]/i.test(file.type + file.name);
-  if (!heic && !/^image\/(jpeg|png|webp)$/.test(file.type)) throw Error('Choose a still JPEG, PNG or WebP.');
-  if (file.size > 32 * 1024 * 1024) throw Error('Choose a photo smaller than 32 MB.');
-  const src = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const { naturalWidth: w, naturalHeight: h } = img;
-    if (!w || !h || w * h > 64000000) throw Error();
-    // Preserve original still formats within bounds. Larger phone shots and
-    // supported HEIC files are flattened and downscaled before transfer.
-    if (!heic && file.size <= MAX_FILE && w * h <= 16000000) return file;
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1600 / w, 960 / h);
-    canvas.width = Math.max(1, Math.round(w * scale));
-    canvas.height = Math.max(1, Math.round(h * scale));
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#09080d';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const result = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
-    if (!result || result.size > MAX_FILE) throw Error();
-    return result;
-  } catch {
-    throw Error(
-      heic
-        ? 'This browser can’t open HEIC. Export it as a JPEG in Photos and choose it again.'
-        : 'Couldn’t open that photo. Try a smaller JPEG, PNG or WebP.',
-    );
-  } finally {
-    URL.revokeObjectURL(src);
-  }
-}
+const steps = ['Photo', 'Message', 'Status'];
 
 function Receipt({ id, restart }) {
   const [copied, setCopied] = useState(false);
-  const heading = useRef(null);
-  useEffect(() => {
-    heading.current.focus();
-  }, []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(id);
@@ -80,41 +19,39 @@ function Receipt({ id, restart }) {
     }
   }
   return (
-    <div className="drop-receipt" role="status">
-      <Check size={34} aria-hidden="true" />
-      <h2 ref={heading} tabIndex={-1}>
-        Photo received
-      </h2>
-      <p>
-        If the frame is offline, it can pick up the newest photo when it reconnects within 24 hours. Your
-        photo won’t join the album.
-      </p>
-      <strong>Your receipt</strong>
-      <div className="drop-copy">
-        <code>{id}</code>
-        <button type="button" onClick={copy} aria-label="Copy receipt">
-          {copied === true ? <Check /> : <Copy />}
-        </button>
-      </div>
-      {copied && <span>{copied === true ? 'Copied' : 'Select the receipt to copy it.'}</span>}
-      <a
-        href={
-          'mailto:mihirxsharma15@gmail.com?subject=Remove%20Photo%20Drop&body=Please%20remove%20submission%20' +
-          id
-        }
-      >
-        Request removal
-      </a>
-      <button className="drop-send" type="button" onClick={restart}>
-        Send another photo <ImagePlus />
+    <div className="drop-result">
+      <h2 id="drop-outcome">Photo received</h2>
+      <p>If my frame is offline, only the newest photo waits for it, for up to 24 hours.</p>
+      <button type="button" className="drop-send" onClick={restart}>
+        Send another photo <ArrowRight size={18} aria-hidden="true" />
       </button>
+      <details className="drop-receipt">
+        <summary>View receipt</summary>
+        <div>
+          <code>{id}</code>
+          <button type="button" onClick={copy} aria-label="Copy receipt">
+            {copied === true ? <Check size={16} /> : <Copy size={16} />}
+          </button>
+        </div>
+        <span role="status">
+          {copied === true ? 'Copied' : copied === 'manual' ? 'Select the receipt to copy it.' : ''}
+        </span>
+        <a
+          href={
+            'mailto:mihirxsharma15@gmail.com?subject=Remove%20Photo%20Drop&body=Please%20remove%20submission%20' +
+            id
+          }
+        >
+          Request removal
+        </a>
+      </details>
     </div>
   );
 }
 
-export default function PhotoForm() {
-  const [file, setFile] = useState(null);
-  const [src, setSrc] = useState('');
+export default function PhotoForm({ children }) {
+  const [step, setStep] = useState(0);
+  const [photo, setPhoto] = useState(null);
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [permission, setPermission] = useState(false);
@@ -124,266 +61,366 @@ export default function PhotoForm() {
   const [drag, setDrag] = useState(false);
   const input = useRef(null),
     picker = useRef(null),
+    device = useRef(null),
+    tabs = useRef(null);
+  const dialog = useRef(null),
     key = useRef(null),
-    lock = useRef(false);
-  useEffect(() => {
-    const url = file ? URL.createObjectURL(file) : '';
-    setSrc(url);
-    return () => {
-      if (url) URL.revokeObjectURL(url);
+    lock = useRef(false),
+    origin = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (photo) URL.revokeObjectURL(photo.src);
+    },
+    [photo],
+  );
+
+  // Keep the device mounted. Animate from its old bounds to its new layout
+  // instead of interpolating the form height as the phone keyboard changes.
+  function move(next, focusTab = false) {
+    origin.current = {
+      device: device.current.getBoundingClientRect(),
+      tabs: tabs.current.getBoundingClientRect(),
+      focusTab,
     };
-  }, [file]);
+    setStep(next);
+  }
+
+  useLayoutEffect(() => {
+    const from = origin.current;
+    if (!from) return;
+    origin.current = null;
+    const tab = tabs.current.children[step];
+    const focus = from.focusTab
+      ? tab
+      : [picker.current, document.getElementById('drop-name'), document.getElementById('drop-panel-2')][step];
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    for (const [node, old] of [
+      [device.current, from.device],
+      [tabs.current, from.tabs],
+    ]) {
+      node
+        .getAnimations()
+        .find((animation) => animation.id === 'drop-move')
+        ?.cancel();
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+      const rect = node.getBoundingClientRect();
+      const x = old.left - rect.left,
+        y = old.top - rect.top,
+        scale = old.width / rect.width;
+      node.animate(
+        [{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')' }, { transform: 'none' }],
+        { id: 'drop-move', duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)' },
+      );
+    }
+    // Do not throw a keyboard over the preview as the native picker closes.
+    if (step === 1 && !from.focusTab && matchMedia('(pointer: coarse)').matches)
+      document.getElementById('drop-panel-1').focus({ preventScroll: true });
+    else focus?.focus({ preventScroll: true });
+  }, [step, receipt]);
+
   function edit(field) {
     key.current = null;
     setErrors((old) => ({ ...old, [field]: '', general: '' }));
   }
   async function choose(files) {
     if (!files?.length || lock.current) return;
-    // Starting a replacement invalidates consent even if decoding fails.
-    edit('photo');
-    setFile(null);
+    key.current = null;
+    setPhoto(null);
     setPermission(false);
-    if (files.length !== 1) {
-      setErrors({ photo: 'Choose just one photo.' });
-      return;
-    }
+    setErrors({});
     lock.current = true;
-    setBusy('Preparing photo…');
+    setBusy('Preparing…');
     try {
-      setFile(await preview(files[0]));
-    } catch (e) {
-      setErrors({ photo: e.message });
+      if (files.length !== 1) throw Error('Choose just one photo.');
+      const next = await preview(files[0]);
+      setPhoto({ ...next, src: URL.createObjectURL(next.file) });
+      if (step !== 1) move(1);
+    } catch (error) {
+      setErrors({ photo: error.message });
+      if (step !== 0) move(0);
     } finally {
-      setBusy('');
       lock.current = false;
+      setBusy('');
     }
   }
   function clear() {
-    edit('photo');
-    setFile(null);
+    setPhoto(null);
     setPermission(false);
+    setErrors({});
+    key.current = null;
     picker.current?.focus();
   }
   function restart() {
     clear();
     setName('');
     setMessage('');
-    setPermission(false);
-    setErrors({});
     setReceipt(null);
-    requestAnimationFrame(() => picker.current?.focus());
+    move(0);
+  }
+  function fail(reason) {
+    setErrors({ general: reason });
+    if (step !== 2) move(2);
+    else document.getElementById('drop-panel-2').focus();
   }
   async function send(e) {
     e.preventDefault();
-    if (lock.current) return;
+    if (lock.current || receipt) return;
+    if (!photo || step === 0) {
+      if (photo) move(1);
+      else picker.current?.click();
+      return;
+    }
     const issues = {
-      photo: !file && (errors.photo || 'Choose a photo first.'),
       name: errorFor('name', name),
       message: errorFor('message', message),
       permission: !permission && 'Confirm you have permission to share this photo.',
     };
-    setErrors(issues);
     const first = Object.keys(issues).find((k) => issues[k]);
     if (first) {
+      setErrors(issues);
       document.getElementById('drop-' + first)?.focus();
       return;
     }
     lock.current = true;
-    setBusy('Sending photo…');
+    setBusy('Sending…');
     try {
       const form = new FormData();
-      form.set('photo', file, 'photo');
+      form.set('photo', photo.file, 'photo');
       form.set('name', name);
       form.set('message', message);
       form.set('permission', 'true');
       key.current ??= crypto.randomUUID();
       const { res, result } = await upload(form, key.current, () => setBusy('Retrying once…'));
-      if (res.ok && result.id) {
-        setReceipt(result.id);
-        setFile(null);
-        setName('');
-        setMessage('');
-        return;
-      }
-      const messages = {
-        limited:
-          'Too many photos. Try again in ' +
-          Math.max(1, Math.ceil(Number(res.headers.get('retry-after')) / 60)) +
-          ' min.',
-        paused: 'Photo submissions are paused. Please try again later.',
-        busy: 'The upload service is busy. Your photo is still selected. Try again in a moment.',
-        retry: 'The server couldn’t confirm your upload. Your photo is still selected. Tap Send again.',
-        malformed_form: 'The upload arrived incomplete. Try sending the photo again.',
-        photo_required: 'The photo didn’t come through. Choose it again.',
-        permission_required: 'Confirm you have permission to share this photo.',
-        invalid_key: 'The upload ID was invalid. Choose your photo again to start a new upload.',
-        invalid_photo: 'Choose a still JPEG, PNG or WebP under 16 megapixels.',
-        changed_submission: 'This attempt changed. Edit a field before sending again.',
-        invalid_text: 'Check the length and remove hidden characters.',
-      };
-      const reason =
-        messages[result.error] ||
-        (res.status === 413
-          ? 'Choose a smaller photo.'
-          : res.status === 429
-            ? 'Too many attempts. Wait a few minutes and try again.'
-            : 'No upload confirmation. Your photo is still selected. Tap Send again.');
-      const reference = result.reference ? ' Reference ' + result.reference + '.' : '';
-      setErrors({ [result.field || 'general']: reason + reference });
+      if (!res.ok || !result.id) return fail(rejection(res, result));
+      setReceipt(result.id);
+      setPhoto(null);
+      setName('');
+      setMessage('');
+      setPermission(false);
+      setErrors({});
+      move(2);
     } catch {
-      setErrors({
-        general: navigator.onLine
-          ? 'No confirmation yet. Check your connection and tap Send again.'
-          : 'You’re offline. Reconnect and tap Send again. Your photo is still selected.',
-      });
+      fail(
+        navigator.onLine
+          ? 'No confirmation yet. Check your connection and try again.'
+          : 'You’re offline. Reconnect and try again. Your photo is still selected.',
+      );
     } finally {
       lock.current = false;
       setBusy('');
     }
   }
-  if (receipt) return <Receipt id={receipt} restart={restart} />;
-  function field(id, title, value, setValue, limit) {
-    const Tag = id === 'name' ? 'input' : 'textarea';
+
+  function field(id, label, value, update, limit) {
+    const optional = id === 'message';
+    const Tag = optional ? 'textarea' : 'input';
     return (
       <div className="drop-field">
-        <div>
-          <label htmlFor={'drop-' + id}>
-            {title}
-            {id === 'message' && <small>Optional</small>}
-          </label>
-          <span className={count(value) > limit ? 'drop-error' : ''}>
-            {count(value)} / {limit}
-          </span>
-        </div>
+        <label htmlFor={'drop-' + id}>
+          {label}
+          {optional && <small>Optional</small>}
+        </label>
+        <span className="drop-count" data-over={count(value) > limit}>
+          {count(value)} / {limit}
+        </span>
         <Tag
           id={'drop-' + id}
           value={value}
-          autoComplete="off"
-          required={id === 'name'}
-          rows={id === 'message' ? 3 : undefined}
-          placeholder={id === 'name' ? 'How should I know it’s you?' : 'Write a little note…'}
+          autoComplete={optional ? 'off' : 'given-name'}
+          required={!optional}
+          rows={optional ? 2 : undefined}
           aria-invalid={!!errors[id]}
           aria-describedby={id + '-error'}
           onChange={(e) => {
             edit(id);
-            setValue(e.target.value);
+            update(e.target.value);
           }}
         />
-        <p className="drop-error" id={id + '-error'} role="alert">
+        <p id={id + '-error'} className="drop-error" role="alert">
           {errors[id]}
         </p>
       </div>
     );
   }
+  function enabled(i) {
+    return !busy && !receipt && (i === 0 || (i === 1 && photo) || (i === 2 && errors.general));
+  }
+  function navigate(event) {
+    const available = steps.map((_, i) => i).filter(enabled);
+    if (available.length < 2) return;
+    const pos = available.indexOf(step);
+    const target = { ArrowLeft: pos - 1, ArrowRight: pos + 1, Home: 0, End: available.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    move(available[(target + available.length) % available.length], true);
+  }
+  const received = !!receipt;
+  const canPick = !busy && !received && step !== 2;
   return (
-    <form id="send-photo" onSubmit={send} noValidate>
-      <fieldset
-        disabled={!!busy}
-        className="drop-preview"
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDrag(true);
+    <>
+      <form
+        id="send-photo"
+        data-step={step}
+        onSubmit={send}
+        noValidate
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (canPick && event.dataTransfer.types.includes('Files')) setDrag(true);
         }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setDrag(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
           setDrag(false);
-          choose(e.dataTransfer.files);
+          if (canPick) choose(event.dataTransfer.files);
         }}
       >
+        <h1 className={step === 0 ? '' : 'drop-hidden'}>Send a photo to my frame</h1>
         <input
+          ref={input}
           type="file"
           hidden
-          ref={input}
           accept="image/jpeg,image/webp,image/png,image/heic,image/heif,.heic,.heif"
           onChange={(e) => {
             choose(e.target.files);
             e.target.value = '';
           }}
         />
-        <div className={'drop-device' + (drag ? ' dragging' : '')}>
-          <div className="drop-glass">
-            <button
-              id="drop-photo"
-              ref={picker}
-              type="button"
-              onClick={() => input.current.click()}
-              aria-label={file ? 'Replace photo' : 'Choose a photo'}
-              aria-describedby="photo-error"
-            >
-              {src ? (
-                <img
-                  src={src}
-                  alt="Your photo as it will fit on the frame"
-                  onLoad={({ currentTarget: photo }) => {
-                    photo.dataset.wide = String(photo.naturalWidth / photo.naturalHeight >= 5 / 3);
-                  }}
-                />
-              ) : (
-                <span>
-                  <ImagePlus size={22} strokeWidth={1.8} />
-                  Choose a photo
-                </span>
-              )}
-            </button>
-            {src && (name || message) && (
-              <div className="drop-caption">
-                <b>From {normalize(name) || 'you'}</b>
-                {normalize(message) && <span>{normalize(message)}</span>}
-              </div>
-            )}
-          </div>
-          <i aria-hidden="true" />
+        <div ref={device} className={'drop-device' + (drag ? ' dragging' : '')}>
+          <CarThing
+            photo={photo}
+            name={name}
+            message={message}
+            received={received}
+            busy={busy}
+            error={errors.photo}
+            picker={picker}
+            choose={() => input.current.click()}
+          />
         </div>
-        <div className="drop-toolbar">
-          {file ? (
-            <>
-              <button type="button" onClick={() => input.current.click()}>
-                <RefreshCw /> Replace
+        <div
+          className="drop-tabs"
+          ref={tabs}
+          role="tablist"
+          aria-label="Send a photo"
+          onKeyDown={navigate}
+          style={{ '--step': step }}
+        >
+          {steps.map((title, i) => (
+            <button
+              key={title}
+              role="tab"
+              id={'drop-tab-' + i}
+              type="button"
+              aria-selected={step === i}
+              aria-controls={'drop-panel-' + i}
+              tabIndex={step === i ? 0 : -1}
+              disabled={i !== step && !enabled(i)}
+              onClick={() => {
+                if (i !== step) move(i, true);
+              }}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        <div id="drop-panel-0" role="tabpanel" aria-labelledby="drop-tab-0" hidden={step !== 0}>
+          <p className="drop-error" role="alert" id="photo-error">
+            {errors.photo}
+          </p>
+          {photo && step === 0 && (
+            <div className="drop-actions">
+              <button type="button" onClick={() => input.current.click()} disabled={!!busy}>
+                Replace
               </button>
-              <button type="button" onClick={clear}>
-                <Trash2 /> Remove
+              <button type="button" onClick={clear} disabled={!!busy}>
+                Remove
               </button>
-            </>
-          ) : (
-            <span>One photo · JPEG, PNG or WebP</span>
+              <button type="button" className="drop-link" onClick={() => move(1)}>
+                Continue <ArrowRight size={16} />
+              </button>
+            </div>
           )}
         </div>
-        <p className="drop-error" role="alert" id="photo-error">
-          {errors.photo}
-        </p>
-      </fieldset>
-      <fieldset disabled={!!busy} className="drop-fields">
-        {field('name', 'Your name', name, setName, 32)}
-        {field('message', 'Message', message, setMessage, 120)}
-        <label className="drop-permission">
-          <input
-            type="checkbox"
-            id="drop-permission"
-            required
-            checked={permission}
-            aria-describedby="permission-error"
-            onChange={(e) => {
-              edit('permission');
-              setPermission(e.target.checked);
-            }}
-          />
-          <span>
-            I have permission to share this photo. Anyone nearby may see it right away, once. It won’t be
-            saved to the album.
-          </span>
-        </label>
-        <p className="drop-error" role="alert" id="permission-error">
-          {errors.permission}
-        </p>
-        <button type="submit" className="drop-send">
-          <span role="status">{busy || 'Send to frame'}</span>
-          <ArrowUpRight size={21} />
-        </button>
-        <p role="alert" className="drop-error">
-          {errors.general}
-        </p>
-      </fieldset>
-    </form>
+        <div id="drop-panel-1" role="tabpanel" aria-labelledby="drop-tab-1" hidden={step !== 1} tabIndex={-1}>
+          {step === 1 && (
+            <fieldset disabled={!!busy}>
+              {field('name', 'Your name', name, setName, 32)}
+              {field('message', 'Message', message, setMessage, 120)}
+              <label className="drop-permission">
+                <input
+                  type="checkbox"
+                  id="drop-permission"
+                  required
+                  checked={permission}
+                  aria-invalid={!!errors.permission}
+                  aria-describedby="permission-error"
+                  onChange={(e) => {
+                    edit('permission');
+                    setPermission(e.target.checked);
+                  }}
+                />
+                <span>
+                  I have permission to share this photo. Anyone nearby can see it once. It won’t join the
+                  album.
+                </span>
+              </label>
+              <p id="permission-error" className="drop-error" role="alert">
+                {errors.permission}
+              </p>
+              <button type="submit" className="drop-send">
+                <span aria-live="polite">{busy || 'Send photo'}</span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            </fieldset>
+          )}
+        </div>
+        <div
+          id="drop-panel-2"
+          role="tabpanel"
+          aria-labelledby="drop-tab-2"
+          aria-describedby="drop-outcome"
+          tabIndex={-1}
+          hidden={step !== 2}
+        >
+          {step === 2 &&
+            (receipt ? (
+              <Receipt id={receipt} restart={restart} />
+            ) : (
+              <div className="drop-result">
+                <h2 id="drop-outcome">Couldn’t send</h2>
+                <p role="alert">{errors.general}</p>
+                <button className="drop-send" type="submit" disabled={!!busy}>
+                  <span aria-live="polite">{busy || 'Try again'}</span>
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                <button className="drop-link" type="button" disabled={!!busy} onClick={() => move(1)}>
+                  Edit message
+                </button>
+              </div>
+            ))}
+        </div>
+      </form>
+      <button className="drop-about" type="button" onClick={() => dialog.current.showModal()}>
+        How it works
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby="about-drop"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) dialog.current.close();
+        }}
+      >
+        <div>
+          <button type="button" aria-label="Close" onClick={() => dialog.current.close()}>
+            <X size={20} />
+          </button>
+          {children}
+        </div>
+      </dialog>
+    </>
   );
 }

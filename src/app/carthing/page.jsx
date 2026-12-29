@@ -5,44 +5,38 @@ export const metadata = {
   title: 'Photo Drop',
   description: 'Send a one-time photo and note to my Spotify Car Thing.',
 };
+
 // Optional project introduction and photograph supplied by Mihir.
 const story = { introduction: '', image: '', alt: '' };
 
-export default function CarThing() {
+export default function CarThingPage() {
   return (
     <main className="photo-drop">
-      <header>
-        <h1>
-          Send a photo to my <em>frame</em>
-        </h1>
-        <p>It can pop up once on my Spotify Car Thing, then my album picks up where it left off.</p>
-        {story.introduction && <a href="#send-photo">Jump to the form</a>}
-      </header>
-      {story.introduction && (
-        <article>
-          {story.introduction}
-          {story.image && <img src={story.image} alt={story.alt} />}
-        </article>
-      )}
-      <PhotoForm />
-      <details>
-        <summary>Who can see my photo?</summary>
+      <PhotoForm>
+        {story.introduction && (
+          <article>
+            {story.introduction}
+            {story.image && <img src={story.image} alt={story.alt} />}
+          </article>
+        )}
+        <h2 id="about-drop">How it works</h2>
         <p>
-          Anyone near the screen can see it. Submissions go straight to the frame without review. There's no
-          public gallery. Only the newest photo waits for delivery, for up to 24 hours. If someone else sends
-          one first, yours might never appear.
+          Choose a photo and add your name. Your photo can appear once on my Spotify Car Thing for 12 seconds,
+          then my album resumes. Anyone nearby can see it. There’s no review or public gallery.
         </p>
         <p>
-          The site keeps a small, private display copy without camera or location data. A newer photo replaces
-          it. Expired copies are blocked immediately and queued for deletion. Storage cleanup can take extra
-          time. There’s no separate app backup. A receipt and upload limits help prevent duplicates and abuse.
+          Only the newest photo waits for the frame, for up to 24 hours. If someone sends another first, yours
+          might never appear. The photo won’t join my album.
         </p>
         <p>
-          For removal,{' '}
-          <a href="mailto:mihirxsharma15@gmail.com?subject=Photo%20Drop%20removal">email Mihir</a> with your
-          receipt. An offline frame receives removals when it reconnects.
+          The site keeps a private display copy without camera or location data. Replaced and expired copies
+          are queued for deletion. Cleanup can take extra time. There’s no separate app backup.
         </p>
-      </details>
+        <p>
+          For removal, <a href="mailto:mihirxsharma15@gmail.com?subject=Photo%20Drop%20removal">email me</a>{' '}
+          with your receipt. An offline frame receives removals when it reconnects.
+        </p>
+      </PhotoForm>
     </main>
   );
 }
