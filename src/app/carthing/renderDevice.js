@@ -146,7 +146,7 @@ export function mountDevice(canvas, plane) {
     last = 0;
 
   function draw() {
-    const pitch = -60 * y * degrees;
+    const pitch = -45 * y * degrees;
     const yaw = 30 * x * degrees;
     model?.draw(pitch, yaw);
     // A small translation keeps the silhouette following the pointer even
