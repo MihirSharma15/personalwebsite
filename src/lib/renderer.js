@@ -94,12 +94,7 @@ let ready = false;
 // ---- Input ----
 canvas.addEventListener('mousemove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
-  canvas.style.cursor = hitTestLink(e.clientX, e.clientY) ? 'pointer' : '';
   if (ready) scheduleFrame();
-});
-canvas.addEventListener('click', e => {
-  let hit = hitTestLink(e.clientX, e.clientY);
-  if (hit) window.open(hit.url, '_blank', 'noopener');
 });
 canvas.addEventListener('mousedown', () => { mouseDown = true; if (ready) scheduleFrame(); });
 canvas.addEventListener('mouseup', () => { mouseDown = false; });
@@ -134,32 +129,25 @@ function updateSectionChrome() {
   canvas.style.touchAction = nonHome ? 'pan-y' : 'none';
 }
 
-function changeSection(section) {
-  if (section.id === currentSection.id) return;
-
-  currentSection = section;
-  updateSectionChrome();
-  rePrepareText(true);
-  window.scrollTo(0, 0);
-  scrollY = 0;
-  textDirty = true;
-}
-
 // The render loop can't start before a section exists, so the first call is
 // also what boots it — this module's top-level await means callers only reach
 // here once sprites and artwork are decoded.
-let hasStarted = false;
-export function setSection(section) {
-  if (!hasStarted) {
-    hasStarted = true;
-    currentSection = section;
-    updateSectionChrome();
-    rePrepareText(true);
-    ready = true;
-    scheduleFrame();
-    return;
+export function setSection(section, linkLayer) {
+  if (currentSection && currentSection.id !== section.id) {
+    window.scrollTo(0, 0);
+    scrollY = 0;
   }
-  changeSection(section);
+  // A return from a non-canvas route remounts the links even if the
+  // renderer still holds the same section.
+  inlineLinks = Array.from(linkLayer?.children ?? [], anchor => ({
+    anchor, label: anchor.getAttribute('aria-label'), rects: []
+  }));
+  currentSection = section;
+  updateSectionChrome();
+  rePrepareText(true);
+  textDirty = true;
+  ready = true;
+  scheduleFrame();
 }
 
 // ---- Nav-link hover flames ----
@@ -219,6 +207,11 @@ function getBoldFont() {
 }
 
 function prepareUnit(u) {
+  u.links = [];
+  for (const link of inlineLinks) {
+    const start = u.text.indexOf(link.label);
+    if (start !== -1) u.links.push({ start, end: start + link.label.length, link });
+  }
   return prepareWithSegments(u.text, u.isBold ? getBoldFont() : layout.font);
 }
 
@@ -314,15 +307,24 @@ function maxScrollFor(height) {
   return Math.max(0, height - viewportBottom);
 }
 
-// ---- In-text hyperlinks (e.g. "FLAS" on the Travel page) ----
-// Body text is canvas-drawn, not DOM, so a link is just a word rendered in
-// a different color/underline whose screen rect we record here each frame,
-// then hit-test on hover (cursor) and click (open the URL).
-const LINK_COLOR = '#c4402a';
-let linkHitRegions = [];
+// Keep one keyboard stop per phrase, even when it wraps around the dragon.
+// The anchor covers the first fragment and extra spans cover any others.
+let inlineLinks = [];
 
-function hitTestLink(x, y) {
-  return linkHitRegions.find(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+function positionLinks() {
+  for (const { anchor, rects } of inlineLinks) {
+    const hidden = rects.length === 0;
+    if (anchor.hidden !== hidden) anchor.hidden = hidden;
+    while (anchor.childElementCount > Math.max(0, rects.length - 1)) anchor.lastChild.remove();
+    rects.forEach(({ left, top, width, height }, i) => {
+      const box = i === 0 ? anchor
+        : anchor.children[i - 1] ?? anchor.appendChild(document.createElement('span'));
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+      box.style.width = `${width}px`;
+      box.style.height = `${height}px`;
+    });
+  }
 }
 
 // Fixed screen-space window the scrollable text is allowed to paint in —
@@ -388,6 +390,7 @@ function layoutText(offsetX, offsetY) {
     let unit = paragraphUnits[pi];
     let stepH = unit.isListItem ? layout.lineHeight * LIST_LINE_HEIGHT_RATIO : layout.lineHeight;
     let cursor = { segmentIndex: 0, graphemeIndex: 0 };
+    let textOffset = 0;
     let paragraphDone = false;
     let paraStartIdx = textLines.length;
 
@@ -399,7 +402,10 @@ function layoutText(offsetX, offsetY) {
         let width = range.right - range.left;
         let line = layoutNextLine(prepared, cursor, width);
         if (line === null) { paragraphDone = true; break; }
-        textLines.push({ text: line.text, x: range.left, y: y + baselineOffset, lineWidth: width, isLast: false, isBold: unit.isBold });
+        const text = line.text.trim();
+        const start = unit.text.indexOf(text, textOffset);
+        textLines.push({ text, start, links: unit.links, x: range.left, y: y + baselineOffset, lineWidth: width, isLast: false, isBold: unit.isBold });
+        textOffset = start + text.length;
         cursor = line.end;
       }
       if (!paragraphDone) y += stepH;
@@ -431,7 +437,7 @@ function layoutText(offsetX, offsetY) {
 function drawLine(targetCtx, line, offsetX, offsetY) {
   const { text, x, y, lineWidth, isLast, isBold } = line;
   const hasFire = sectionHasDragon() && hasActiveFire(dragon);
-  const words = text.trim().split(' ');
+  const words = text.split(' ');
   const halfAscent = layout.fontSize * 0.857 / 2;
 
   targetCtx.font = isBold ? getBoldFont() : layout.font;
@@ -444,37 +450,33 @@ function drawLine(targetCtx, line, offsetX, offsetY) {
     : naturalSpace;
 
   let sx = x;
+  let wordStart = line.start;
+  let previousLink;
   for (let wi = 0; wi < words.length; wi++) {
     const word = words[wi];
-    const linkUrl = currentSection.links && currentSection.links[word.replace(/[.,;:!?]+$/, '')];
-
-    // Hit-region bookkeeping is unconditional — it must not depend on
-    // `hasFire`, or clicking a link (which itself triggers a fire puff via
-    // mousedown) blanks its own hit region the instant it's clicked.
-    if (linkUrl) {
-      const linkTop = y + offsetY;
-      const linkBottom = y + halfAscent * 2 + offsetY;
-      if (linkBottom > textClipTop && linkTop < textClipBottom) {
-        linkHitRegions.push({
-          left: sx + offsetX,
-          right: sx + wordWidths[wi] + offsetX,
-          top: linkTop,
-          bottom: linkBottom,
-          url: linkUrl
-        });
+    const match = line.links.find(({ start, end }) => wordStart >= start && wordStart < end);
+    if (match) {
+      const { link, end } = match;
+      const left = sx + offsetX;
+      const top = Math.max(textClipTop, y + offsetY - 5);
+      const bottom = Math.min(textClipBottom, y + offsetY + halfAscent * 2 + Math.round(layout.fontSize * 0.3));
+      const width = wordStart + word.length <= end ? wordWidths[wi]
+        : targetCtx.measureText(word.slice(0, end - wordStart)).width;
+      if (bottom > top) {
+        if (link === previousLink) {
+          const rect = link.rects.at(-1);
+          rect.width = left + width - rect.left;
+        } else {
+          link.rects.push({ left, top, width, height: bottom - top });
+        }
       }
     }
+    previousLink = match?.link;
+    wordStart += word.length + 1;
 
     if (!hasFire) {
-      if (linkUrl) {
-        targetCtx.fillStyle = LINK_COLOR;
-        targetCtx.fillText(word, Math.round(sx), Math.round(y));
-        const underlineY = Math.round(y + halfAscent * 2 + 2);
-        targetCtx.fillRect(Math.round(sx), underlineY, Math.round(wordWidths[wi]), 1);
-      } else {
-        targetCtx.fillStyle = TEXT_COLOR;
-        targetCtx.fillText(word, Math.round(sx), Math.round(y));
-      }
+      targetCtx.fillStyle = TEXT_COLOR;
+      targetCtx.fillText(word, Math.round(sx), Math.round(y));
       sx += wordWidths[wi];
     } else {
       for (const char of word) {
@@ -509,10 +511,11 @@ function drawText(targetCtx, offsetX, offsetY) {
   targetCtx.save();
   targetCtx.font = layout.font;
   targetCtx.textBaseline = 'top';
-  linkHitRegions = [];
+  for (const link of inlineLinks) link.rects.length = 0;
   for (let line of textLines) {
     drawLine(targetCtx, line, offsetX, offsetY);
   }
+  positionLinks();
   targetCtx.restore();
 }
 
