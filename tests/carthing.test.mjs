@@ -226,3 +226,38 @@ test('high-entropy guest files get a smaller Bluetooth copy', async () => {
   assert.ok(small.length <= 160 * 1024);
   assert.ok(small.length < (await prepare(data, true)).length);
 });
+
+test('a day of playback for every new photo, with or without a note', async () => {
+  const db = memory();
+  const legacy = await submit(send(), db);
+  const get = (query) => snapshot(new Request(url + query, { headers: read().headers }), db);
+  const post = (key, message) => {
+    const req = send(key, { message });
+    req.headers.set('X-Frame-Playback', '24h');
+    return submit(req, db);
+  };
+  const key = randomUUID();
+  const [a, b] = await Promise.all([post(key, ''), post(randomUUID(), 'Hi!')]);
+  assert.deepEqual((await post(key, '')).receipt, a.receipt);
+  const list = await get('?queue=1');
+  assert.equal(list.latestDrop.id, legacy.receipt.id);
+  assert.deepEqual(
+    list.queue.map((r) => r.seq),
+    ['3', '4'],
+  );
+  assert.equal(list.queue[0].photo, undefined);
+  for (const { receipt } of [a, b]) {
+    const { latestDrop } = await get('?seq=' + receipt.seq);
+    assert.equal(latestDrop.id, receipt.id);
+    assert.equal(latestDrop.message, receipt === a.receipt ? '' : 'Hi!');
+    assert.equal(sha(Buffer.from(latestDrop.photo, 'base64')), latestDrop.sha256);
+  }
+  await administer(manage('withdraw', b.receipt.id), db);
+  await assert.rejects(get('?seq=' + b.receipt.seq), { status: 404 });
+  assert.ok(!db.files.has(b.receipt.id));
+  db.state.queue[0].expires = Date.now() - 1;
+  await assert.rejects(get('?seq=' + a.receipt.seq), { status: 404 });
+  assert.equal((await get('?queue=1')).queue.length, 1);
+  await administer(manage('withdraw', a.receipt.id), db);
+  assert.equal((await get('?queue=1')).queue.length, 0);
+});

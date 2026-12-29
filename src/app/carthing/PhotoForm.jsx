@@ -42,7 +42,7 @@ function Receipt({ id, restart }) {
   return (
     <div className="drop-result">
       <h2 id="drop-outcome">Photo received</h2>
-      <p>If my frame is offline, only the newest photo waits for it, for up to 24 hours.</p>
+      <p>Your photo is in line. If my frame is offline, it can wait up to 24 hours for delivery.</p>
       <button type="button" className="drop-send" onClick={restart}>
         Send another photo <ArrowRight size={18} aria-hidden="true" />
       </button>
@@ -378,7 +378,9 @@ export default function PhotoForm({ story, children }) {
               >
                 <Info size={16} aria-hidden="true" />
                 <span id="notice-label">Before you send</span>
-                <span id="notice-detail">By sending, you confirm it’s yours to share.</span>
+                <span id="notice-detail">
+                  Only send photos you have permission to share. Your photo can reappear for 24 hours.
+                </span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
               <button
@@ -453,7 +455,7 @@ export default function PhotoForm({ story, children }) {
           Only send a photo you have permission to share. Anyone near my frame can see it, along with your
           name and message.
         </p>
-        <p>Your photo can appear once for 12 seconds. It won’t be added to my album.</p>
+        <p>Your photo gets two minutes unless I skip it. It can reappear for 24 hours after delivery.</p>
       </InfoDialog>
       <InfoDialog ref={dialog} id="about-drop" title="How it works">
         {children}

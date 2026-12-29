@@ -11,6 +11,7 @@ export const blank = () => ({
   schema: 1,
   revision: '1',
   latest: null,
+  queue: [],
   paused: false,
   revoked: false,
   rates: [],

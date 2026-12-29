@@ -9,7 +9,7 @@ export async function upload(form, key, onRetry) {
       const res = await fetch('/api/carthing/v1/submissions', {
         method: 'POST',
         body: form,
-        headers: { 'Idempotency-Key': key },
+        headers: { 'Idempotency-Key': key, 'X-Frame-Playback': '24h' },
         signal: AbortSignal.timeout(30000),
       });
       const result = (await res.json().catch(() => null)) || {};

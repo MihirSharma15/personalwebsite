@@ -34,6 +34,9 @@ function bump(s) {
 function clean(s, now) {
   s.rates = s.rates.filter((entry) => entry.at > now - DAY);
   s.requests = s.requests.filter((entry) => entry.at > now - DAY);
+  // After the download window, keep just the receipt reference for one
+  // more day. A late delivery must still be removable from an offline frame.
+  s.queue = (s.queue || []).filter((entry) => entry.expires + DAY > now);
 }
 function replay(s, key, fingerprint) {
   const old = s.requests.find((r) => r.key === key);
@@ -43,6 +46,8 @@ function replay(s, key, fingerprint) {
 }
 
 export async function submit(req, db = storage, trace = {}) {
+  // Tabs opened before the new notice still promised a single appearance.
+  const queued = req.headers.get('x-frame-playback') === '24h';
   const key = req.headers.get('idempotency-key')?.toLowerCase();
   if (!uuid.test(key)) throw new Failure(422, 'invalid_key');
   const type = req.headers.get('content-type') || '';
@@ -110,11 +115,13 @@ export async function submit(req, db = storage, trace = {}) {
     const duplicate = replay(s, key, fingerprint);
     if (duplicate) return duplicate;
     if (s.paused) throw new Failure(503, 'paused');
-    const prior = s.latest?.id,
+    const prior = queued ? undefined : s.latest?.id,
       seq = bump(s),
       at = Date.now();
     const receipt = { id, seq, status: 'accepted' };
-    s.latest = { id, seq, expires: at + DAY };
+    const ref = { id, seq, expires: at + DAY };
+    if (queued) s.queue.push(ref);
+    else s.latest = ref;
     s.requests.push({ at, key, fingerprint, receipt });
     return { receipt, status: 201, prior, state: s };
   });
@@ -126,7 +133,9 @@ export async function submit(req, db = storage, trace = {}) {
 
 export async function snapshot(req, db = storage) {
   auth(req, 'device');
-  const revision = req.headers.get('if-none-match');
+  const params = new URL(req.url).searchParams;
+  const seq = params.get('seq');
+  const revision = seq === null && req.headers.get('if-none-match');
   if (revision) {
     const hint = await db.hint();
     if (hint?.revoked) throw new Failure(403, 'revoked');
@@ -140,6 +149,11 @@ export async function snapshot(req, db = storage) {
   }
   let { value: s } = await db.load();
   if (s.revoked) throw new Failure(403, 'revoked');
+  if (seq !== null) {
+    const ref = s.queue?.find((entry) => entry.seq === seq && entry.expires > Date.now());
+    if (!ref) throw new Failure(404, 'not_pending');
+    return { schema: 1, revision: s.revision, latestDrop: await readDrop(db, ref) };
+  }
   if (s.latest && s.latest.expires <= Date.now()) {
     const result = await db.update((value) => {
       clean(value, Date.now());
@@ -155,22 +169,28 @@ export async function snapshot(req, db = storage) {
   if (s.revoked) throw new Failure(403, 'revoked');
   await db.signal(s);
   if (revision === '"' + s.revision + '"') return null;
-  let latestDrop = null;
-  if (s.latest) {
-    const { id, seq, expires } = s.latest;
-    const record = await db.fetch(id);
-    if (!record) throw new Failure(503, 'retry', undefined, 2);
-    latestDrop = {
-      ...record,
-      schema: 1,
-      kind: 'submission',
-      id,
-      seq,
-      key: 'drop-' + seq + '.jpg',
-      expiresAt: new Date(expires).toISOString(),
-    };
+  const latestDrop = s.latest ? await readDrop(db, s.latest) : null;
+  const result = { schema: 1, revision: s.revision, latestDrop };
+  if (params.get('queue') === '1') {
+    // Fetch each missing JPEG separately so a busy day stays within the
+    // response limit and a reconnect doesn't retransmit the whole queue.
+    result.queue = (s.queue || []).filter((entry) => entry.expires + DAY > Date.now());
   }
-  return { schema: 1, revision: s.revision, latestDrop };
+  return result;
+}
+
+async function readDrop(db, { id, seq, expires }) {
+  const record = await db.fetch(id);
+  if (!record) throw new Failure(503, 'retry', undefined, 2);
+  return {
+    ...record,
+    schema: 1,
+    kind: 'submission',
+    id,
+    seq,
+    key: 'drop-' + seq + '.jpg',
+    expiresAt: new Date(expires).toISOString(),
+  };
 }
 
 export async function administer(req, db = storage) {
@@ -186,9 +206,11 @@ export async function administer(req, db = storage) {
     if (action === 'status') return { state: s, noWrite: true };
     let prior;
     if (action === 'withdraw' && uuid.test(id)) {
-      if (s.latest?.id !== id) throw new Failure(404, 'not_pending');
+      if (s.latest?.id === id) s.latest = null;
+      else if (s.queue?.some((entry) => entry.id === id))
+        s.queue = s.queue.filter((entry) => entry.id !== id);
+      else throw new Failure(404, 'not_pending');
       prior = id;
-      s.latest = null;
     } else if (['pause', 'resume'].includes(action)) s.paused = action === 'pause';
     else if (['revoke', 'enable'].includes(action)) s.revoked = action === 'revoke';
     else throw new Failure(422, 'bad_command');
@@ -203,6 +225,7 @@ export async function administer(req, db = storage) {
     paused: state.paused,
     revoked: state.revoked,
     pending: state.latest?.id || null,
+    queue: (state.queue || []).filter((entry) => entry.expires + DAY > Date.now()),
   };
 }
 

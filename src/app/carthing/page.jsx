@@ -2,7 +2,7 @@ import PhotoForm from './PhotoForm';
 import './carthing.css';
 
 const title = 'Picture Frame';
-const description = 'Send a one-time photo and note to my Spotify Car Thing.';
+const description = 'Send a photo and a note to my Spotify Car Thing for a day.';
 const icon = '/picture-frame-icon.png';
 const image = {
   url: 'https://mihirsharma.dev/picture-frame.png',
@@ -35,8 +35,8 @@ function Story() {
         realized I already owned a perfectly good little screen with nothing to do.
       </p>
       <p>
-        So I finally hacked it and turned it into my own photo album. It cycles through my pictures, and for
-        twelve seconds, you can slip one of yours in between two of mine.
+        So I finally hacked it and turned it into my own photo album. Now you can slip one of your pictures
+        in between mine for a day.
       </p>
       <p>I can’t guarantee I’ll see it, but if you want to leave me a little message, you totally can.</p>
     </div>
@@ -48,19 +48,22 @@ export default function CarThingPage() {
     <main className="photo-drop">
       <PhotoForm story={<Story />}>
         <p>
-          Choose a photo and add your name. Your photo can appear once on my Spotify Car Thing for 12 seconds,
-          then my album resumes. Anyone nearby can see it. There’s no review or public gallery.
+          Choose a photo, add your name and leave a note if you like. Anyone near my frame can see them.
+          There’s no review or public gallery.
         </p>
         <p>
-          Only the newest photo waits for the frame, for up to 24 hours. If someone sends another first, yours
-          might never appear. The photo won’t join my album.
+          Each photo gets its turn, even when several arrive together. It stays on screen for two minutes
+          unless I skip it. I can swipe back to it, and it can come up again in the slideshow for 24 hours
+          after it reaches the frame. It won’t join my permanent album.
         </p>
         <p>
-          The site keeps a private display copy without camera or location data. Replaced and expired copies
-          are queued for deletion. Cleanup can take extra time. There’s no separate app backup.
+          If the frame is offline, your photo can wait up to 24 hours for delivery. The site strips camera
+          and location data and keeps a private copy for delivery. It’s scheduled for deletion after a day.
+          Cleanup can take longer. There’s no separate app backup.
         </p>
         <p>
-          For removal, <a href="mailto:mihirxsharma15@gmail.com?subject=Picture%20Frame%20photo%20removal">email me</a>{' '}
+          For removal,{' '}
+          <a href="mailto:mihirxsharma15@gmail.com?subject=Picture%20Frame%20photo%20removal">email me</a>{' '}
           with your receipt. An offline frame receives removals when it reconnects.
         </p>
       </PhotoForm>
