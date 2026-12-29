@@ -116,12 +116,6 @@
 .drop-plane {
   position: absolute;
   inset: 0;
-  transform: perspective(271.42857cqw) rotateY(10deg) rotateX(-9deg);
-}
-@media (pointer: coarse) {
-  .drop-plane {
-    transform: none;
-  }
 }
 .drop-model {
   display: none;

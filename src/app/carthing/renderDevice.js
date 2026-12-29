@@ -8,7 +8,7 @@ const vertex = `
   attribute vec3 normal;
   uniform vec2 tilt;
   varying vec4 local;
-  varying vec3 surface;
+  varying vec4 surface;
   varying vec3 camera;
   void main() {
     vec2 c = cos(tilt), s = sin(tilt);
@@ -16,7 +16,8 @@ const vertex = `
     vec3 p = rotation * point.xyz;
     gl_Position = vec4(p.x / 385., -p.y / 222., -p.z / 500., 1. - p.z / ${distance}.);
     local = point;
-    surface = rotation * normal;
+    // Keep the cap's finish attached to the dial as the lighting changes.
+    surface = vec4(rotation * normal, normal.z);
     camera = vec3(0., 0., ${distance}.) - p;
   }
 `;
@@ -24,7 +25,7 @@ const vertex = `
 const fragment = `
   precision highp float;
   varying vec4 local;
-  varying vec3 surface;
+  varying vec4 surface;
   varying vec3 camera;
 
   float grain(vec2 pixel) {
@@ -34,7 +35,7 @@ const fragment = `
   }
 
   void main() {
-    vec3 n = normalize(surface);
+    vec3 n = normalize(surface.xyz);
     vec3 view = normalize(camera);
     vec3 r = reflect(-view, n);
     vec2 p = local.xy;
@@ -69,7 +70,7 @@ const fragment = `
     } else if (material >= 4.) {
       float key = step(4.5, material);
       float y = mix((p.y+49.)/94.,(p.y-106.)/31.,key);
-      float top = smoothstep(.78, .99, n.z);
+      float top = smoothstep(.78, .99, surface.w);
       float cap = .146 + .105*diffuse - .026*y + .026*noise - key*.018;
       light = mix(.051 + .145*diffuse + .037*rim, cap, top)
             + .235*softbox + .26*strip;
@@ -145,8 +146,8 @@ export function mountDevice(canvas, plane) {
     last = 0;
 
   function draw() {
-    const pitch = ((touch.matches ? 0 : -9) - 2.6 * y) * degrees;
-    const yaw = ((touch.matches ? 0 : 10) + 3.4 * x) * degrees;
+    const pitch = -60 * y * degrees;
+    const yaw = 30 * x * degrees;
     model?.draw(pitch, yaw);
     // A small translation keeps the silhouette following the pointer even
     // as the nearer edge expands in perspective. FLIP owns transform.
@@ -174,10 +175,14 @@ export function mountDevice(canvas, plane) {
       frame = requestAnimationFrame(animate);
     }
   }
+  // Keep the picker easy to target, with the full turn at the window edges.
+  function response(position) {
+    const t = Math.max(-1, Math.min(1, 2 * position - 1));
+    return t * (0.65 + 0.35 * t * t);
+  }
   function move(event) {
     if (event.pointerType !== 'mouse' || !motion.matches) return;
-    const unit = (v) => Math.max(-1, Math.min(1, 2 * v - 1));
-    aim(unit(event.clientX / innerWidth), unit(event.clientY / innerHeight));
+    aim(response(event.clientX / innerWidth), response(event.clientY / innerHeight));
   }
   function center() {
     aim(0, 0);
