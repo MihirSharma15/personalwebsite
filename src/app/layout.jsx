@@ -1,5 +1,6 @@
 import './globals.css';
 import Manuscript from '@/components/Manuscript';
+import Visit from '@/components/Visit';
 
 export const metadata = {
   title: {
@@ -18,6 +19,7 @@ export default function RootLayout({ children }) {
         <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
       </head>
       <body>
+        <Visit />
         {/* The canvas lives here rather than in a page: the renderer binds to it
             once, so it has to survive navigation between routes. */}
         <Manuscript>{children}</Manuscript>
