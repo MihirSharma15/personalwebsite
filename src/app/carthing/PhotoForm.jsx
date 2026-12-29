@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Copy, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, X } from 'lucide-react';
 import { count, errorFor } from '@/lib/carthing/schema';
 import { preview, rejection, upload } from './upload';
 import CarThing from './CarThing';
@@ -49,7 +49,7 @@ function Receipt({ id, restart }) {
   );
 }
 
-export default function PhotoForm({ children }) {
+export default function PhotoForm({ story, children }) {
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState(null);
   const [name, setName] = useState('');
@@ -404,9 +404,28 @@ export default function PhotoForm({ children }) {
             ))}
         </div>
       </form>
-      <button className="drop-about" type="button" onClick={() => dialog.current.showModal()}>
-        How it works
-      </button>
+      <footer className="drop-info">
+        {step === 0 && (
+          <details
+            className="drop-story"
+            onToggle={({ currentTarget }) => {
+              if (!currentTarget.open) return;
+              currentTarget.scrollIntoView({
+                block: currentTarget.offsetHeight + 140 > window.innerHeight ? 'start' : 'nearest',
+                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+              });
+            }}
+          >
+            <summary>
+              What is this? <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            {story}
+          </details>
+        )}
+        <button className="drop-about" type="button" onClick={() => dialog.current.showModal()}>
+          How it works
+        </button>
+      </footer>
       <dialog
         ref={dialog}
         aria-labelledby="about-drop"

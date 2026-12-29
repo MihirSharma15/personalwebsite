@@ -6,7 +6,7 @@ The form lives at [/carthing](https://mihirsharma.dev/carthing) and keeps the si
 - **Message** shows a smaller live preview with the name and optional note. The Photo tab lets the sender change the image. A new image requires fresh permission.
 - **Status** shows a receipt and removal link after acceptance, or a retry and an option to edit after a failure. Acceptance doesn't guarantee that the frame displayed the photo.
 
-The preview uses the same locally served Satoshi webfont from Fontshare and grain artwork as the frame. Motion respects the browser's reduced motion preference. The optional story object in `src/app/carthing/page.jsx` supplies an introduction or device photo for **How it works**.
+The preview uses the same locally served Satoshi webfont from Fontshare and grain artwork as the frame. Motion respects the browser's reduced motion preference. Edit `Story` in `src/app/carthing/page.jsx` for the **What is this?** dropdown on the Photo step. **How it works** keeps visibility, storage and removal details available on every step.
 
 ## Run and verify
 

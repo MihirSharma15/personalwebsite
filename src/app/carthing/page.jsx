@@ -6,19 +6,30 @@ export const metadata = {
   description: 'Send a one-time photo and note to my Spotify Car Thing.',
 };
 
-// Optional project introduction and photograph supplied by Mihir.
-const story = { introduction: '', image: '', alt: '' };
+function Story() {
+  return (
+    <div className="drop-story-copy">
+      <p>
+        I bought a Spotify Car Thing back in 2024, right before Spotify bricked them all. I figured I’d hack
+        it. And then, for a very long time, I didn’t.
+      </p>
+      <p>
+        A friend of mine has one of those digital picture frames that cost like $200. I saw it recently and
+        realized I already owned a perfectly good little screen with nothing to do.
+      </p>
+      <p>
+        So I finally hacked it and turned it into my own photo album. It cycles through my pictures, and for
+        twelve seconds, you can slip one of yours in between two of mine.
+      </p>
+      <p>I can’t guarantee I’ll see it, but if you want to leave me a little message, you totally can.</p>
+    </div>
+  );
+}
 
 export default function CarThingPage() {
   return (
     <main className="photo-drop">
-      <PhotoForm>
-        {story.introduction && (
-          <article>
-            {story.introduction}
-            {story.image && <img src={story.image} alt={story.alt} />}
-          </article>
-        )}
+      <PhotoForm story={<Story />}>
         <h2 id="about-drop">How it works</h2>
         <p>
           Choose a photo and add your name. Your photo can appear once on my Spotify Car Thing for 12 seconds,
