@@ -106,9 +106,8 @@ export default function WorldMap() {
         <figcaption>
           <span className="map-homes-key">Where I’ve lived</span>
           {visits ? <span className="map-scale">
-            Fewer visits
             <span aria-hidden="true">{inks.map(ink => <i key={ink} style={{ background: ink }} />)}</span>
-            More visits
+            Where people visit my site from
           </span> : <span>Visits temporarily unavailable</span>}
         </figcaption>
       </figure>
