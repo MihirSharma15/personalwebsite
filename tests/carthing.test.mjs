@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { submit, administer, snapshot } from '../src/lib/carthing/service.js';
-import { blank } from '../src/lib/carthing/storage.js';
+import { blank, storage } from '../src/lib/carthing/storage.js';
 import { prepare } from '../src/lib/carthing/image.js';
 import { errorFor, MAX_BODY, MAX_FILE, count } from '../src/lib/carthing/schema.js';
 
@@ -69,6 +69,41 @@ test('Unicode graphemes and non-printing names', () => {
   assert.ok(!errorFor('name', 'M'.repeat(32)));
   for (const bad of ['', '  ', '\u200b', '\x01name', 'A'.repeat(33)]) assert.ok(errorFor('name', bad));
   assert.ok(errorFor('message', '🤳'.repeat(121)));
+});
+test('retry a Blob precondition conflict with fresh metadata and state without losing newer writes', async (t) => {
+  const oldToken = process.env.BLOB_READ_WRITE_TOKEN;
+  process.env.BLOB_READ_WRITE_TOKEN = 'test_only_store_fixture';
+  t.after(() => {
+    if (oldToken === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = oldToken;
+  });
+  const events = [];
+  let saved;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const headers = new Headers(init.headers);
+    if (init.method === 'PUT') {
+      const tag = headers.get('x-if-match');
+      events.push('put ' + tag);
+      if (tag !== '"current"')
+        return Response.json({ error: { code: 'precondition_failed' } }, { status: 412 });
+      saved = JSON.parse(init.body);
+      return Response.json({ etag: '"next"' });
+    }
+    if (new URL(url).searchParams.has('url')) {
+      events.push('metadata');
+      return Response.json({ etag: '"current"' });
+    }
+    assert.equal(headers.get('accept-encoding'), 'identity');
+    const newer = events.length > 0;
+    events.push('body');
+    return Response.json({ ...blank(), paused: newer }, { headers: { etag: 'W/"compressed"' } });
+  });
+  await storage.update((s) => {
+    s.revoked = true;
+    return { state: s };
+  });
+  assert.deepEqual(events, ['body', 'put W/"compressed"', 'metadata', 'body', 'put "current"']);
+  assert.ok(saved.revoked && saved.paused);
 });
 test('EXIF rotation, metadata stripping, dimensions, invalid and oversized inputs', async () => {
   const output = await prepare(photo);

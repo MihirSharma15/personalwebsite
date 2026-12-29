@@ -1,4 +1,4 @@
-import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob';
+import { get, head, put, del, BlobPreconditionFailedError } from '@vercel/blob';
 import { getCache } from '@vercel/functions';
 import { Failure } from './schema.js';
 
@@ -17,7 +17,12 @@ export const blank = () => ({
   requests: [],
 });
 async function read(key) {
-  const result = await get(key, { access: 'private', useCache: false });
+  const result = await get(key, {
+    access: 'private',
+    useCache: false,
+    // Request the stored representation so compression doesn't change the state ETag.
+    headers: key === path ? { 'Accept-Encoding': 'identity' } : undefined,
+  });
   if (!result) return null;
   return { value: await new Response(result.stream).json(), etag: result.blob.etag };
 }
@@ -29,7 +34,11 @@ export const storage = {
   },
   async update(fn) {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const { value, etag } = await this.load();
+      // After a conflict, use the storage API's ETag. Get it BEFORE re-reading
+      // the body so any intervening write will still fail the precondition.
+      const metadata = attempt ? await head(path) : null;
+      const { value, etag: responseTag } = await this.load();
+      const etag = metadata?.etag || responseTag;
       const result = fn(value);
       if (result.noWrite) return result;
       try {
