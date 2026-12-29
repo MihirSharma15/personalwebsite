@@ -182,7 +182,7 @@
 .drop-glass img {
   flex: none;
   width: auto;
-  height: 80%;
+  height: 90%;
   border-radius: 1.75cqw;
   box-shadow:
     0 0 0 0.125cqw #ffffff26,
@@ -190,7 +190,7 @@
     0 1.25cqw 3.5cqw #07060950;
 }
 .drop-glass img[data-wide="true"] {
-  width: 80%;
+  width: 90%;
   height: auto;
 }
 .drop-glass button:focus-visible {
@@ -221,7 +221,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 8.75% 14.75% 1.125% 10%;
+  padding: 8.75% 14.75% 5% 8%;
   background: linear-gradient(transparent, #080712c9 46%, #060509e6);
   text-shadow: 0 0.125cqw 0.5cqw #060509b3;
   color: white;
