@@ -1,4 +1,4 @@
-import { makeSpruce } from './spruce';
+import { makeSpruce } from './spruce.js';
 
 const { sin, cos, min, max, floor } = Math;
 const unit = n => min(1, max(0, n));
@@ -58,7 +58,7 @@ function cloud(ctx, cx, base, width, height, flip = 1) {
   }
 }
 
-function compose(ctx, w, h, scale) {
+function composeSky(ctx, w, h, scale) {
   const skyH = Math.ceil(h * .32);
   // Cache two seamless strips. The extra width lets whole banks drift in
   // from the edges without cutting a cloud at the wrap point.
@@ -70,7 +70,6 @@ function compose(ctx, w, h, scale) {
   cloud(wisps, .774 * w, .122 * h, .245 * w, min(.043 * h, .08 * w));
   cloud(wisps, .555 * w, .235 * h, .23 * w, min(.023 * h, .042 * w), -1);
   cloud(wisps, 1.21 * w, .258 * h, .268 * w, min(.025 * h, .05 * w));
-  const spruce = makeSpruce(ctx, w, h);
 
   function drift(sheet, offset) {
     const x = (offset + period - .25 * w) % period;
@@ -82,23 +81,34 @@ function compose(ctx, w, h, scale) {
     ctx.clearRect(0, 0, w, skyH);
     drift(clouds, time * min(4.5, w / 125));
     drift(wisps, time * min(7, w / 80));
-    ctx.clearRect((w - spruce.width) / 2, h / 2, spruce.width, h / 2);
-    spruce.draw(time);
   };
 }
 
-export function paintLandscape(canvas) {
+export function paintLandscape(canvas, button) {
   const ctx = canvas.getContext('2d');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame, paint, last = 0;
+  const spruce = makeSpruce(ctx);
+  const ground = button.parentElement;
+  const events = new AbortController();
+  const { signal } = events;
+  let frame, sky, last = 0, previous;
   const start = performance.now();
+
+  function paint(now) {
+    if (!sky) return;
+    const reduced = motion.matches;
+    const time = reduced ? 0 : (now - start) / 1000;
+    const dt = min(.05, max(0, now - last) / 1000);
+    last = now;
+    sky(time);
+    spruce.draw(time, dt, reduced);
+  }
+
   function tick(now) {
-    if (now - last >= 1000 / 30) {
-      paint((now - start) / 1000);
-      last = now;
-    }
+    if (spruce.active || now - last >= 1000 / 30) paint(now);
     frame = requestAnimationFrame(tick);
   }
+
   function resize() {
     cancelAnimationFrame(frame);
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -107,17 +117,38 @@ export function paintLandscape(canvas) {
     canvas.width = Math.ceil(w * scale);
     canvas.height = Math.ceil(h * scale);
     ctx.scale(scale, scale);
-    paint = compose(ctx, w, h, scale);
-    paint(motion.matches ? 0 : (performance.now() - start) / 1000);
+    sky = composeSky(ctx, w, h, scale);
+    button.style.setProperty('--cell', spruce.resize(w, h) + 'px');
+    previous = null;
+    paint(performance.now());
     if (!motion.matches) frame = requestAnimationFrame(tick);
   }
 
+  button.addEventListener('click', () => {
+    spruce.toggle();
+    button.toggleAttribute('data-bare', spruce.bare);
+    button.setAttribute('aria-label', spruce.bare ? 'Restore the spruce leaves' : 'Shake the spruce to drop its leaves');
+    paint(performance.now());
+  }, { signal });
+
+  function sweep(event) {
+    if (!spruce.bare || !event.isPrimary) return;
+    const next = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    const connected = event.type === 'pointermove' && previous && next.time - previous.time < 100;
+    spruce.scatter(connected ? previous : next, next, event.pointerType === 'touch' ? 48 : 36);
+    previous = next;
+    if (motion.matches) paint(performance.now());
+  }
+  ground.addEventListener('pointermove', sweep, { signal });
+  ground.addEventListener('pointerdown', sweep, { signal });
+  ground.addEventListener('pointerleave', () => { previous = null; }, { signal });
+
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  motion.addEventListener('change', resize);
+  motion.addEventListener('change', resize, { signal });
   return () => {
     observer.disconnect();
     cancelAnimationFrame(frame);
-    motion.removeEventListener('change', resize);
+    events.abort();
   };
 }
