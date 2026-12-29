@@ -281,7 +281,13 @@ export default function PhotoForm() {
               aria-describedby="photo-error"
             >
               {src ? (
-                <img src={src} alt="Your photo as it will fit on the frame" />
+                <img
+                  src={src}
+                  alt="Your photo as it will fit on the frame"
+                  onLoad={({ currentTarget: photo }) => {
+                    photo.dataset.wide = String(photo.naturalWidth / photo.naturalHeight >= 5 / 3);
+                  }}
+                />
               ) : (
                 <span>
                   <ImagePlus size={22} strokeWidth={1.8} />
@@ -292,7 +298,7 @@ export default function PhotoForm() {
             {src && (name || message) && (
               <div className="drop-caption">
                 <b>From {normalize(name) || 'you'}</b>
-                <span>{normalize(message)}</span>
+                {normalize(message) && <span>{normalize(message)}</span>}
               </div>
             )}
           </div>
