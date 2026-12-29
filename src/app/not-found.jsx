@@ -11,15 +11,14 @@ export default function NotFound() {
   return (
     <main className={styles.scene}>
       <Landscape />
-      <h1 className={styles.title}>
-        <span className={styles.numerals} role="img" aria-label="404">
+      <h1 className={styles.title} aria-label="404 Page not found">
+        <span className={styles.numerals} aria-hidden="true">
           {[four, zero, four].map((d, index) => (
-            <svg key={index} viewBox="0 0 88 120" aria-hidden="true">
+            <svg key={index} viewBox="0 0 88 120">
               <path d={d} fill="currentColor" fillRule="evenodd" />
             </svg>
           ))}
         </span>
-        <span className={styles.caption}>Page not found</span>
       </h1>
     </main>
   );
