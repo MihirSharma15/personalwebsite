@@ -31,4 +31,6 @@ body.non-home .links { display: none; }
   .section-nav { top: 0; left: auto; right: 0; width: min(260px, 78vw); height: 100%; padding: 0; z-index: 30; background: #f4eee0; border-left: 1px solid rgba(42, 26, 10, 0.12); box-shadow: -8px 0 24px rgba(42, 26, 10, 0.1); transform: translateX(100%); transition: transform 0.28s ease; }
   body.nav-open .section-nav { transform: translateX(0); } .section-nav .nav-links { flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 78px 26px 0; } .section-nav a { width: 100%; padding: 11px 0; font-size: 17px; opacity: 0.75; }
 }
-.blog-carthing { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2; font: 18px/1.25 'EB Garamond', Georgia, serif; color: #613321; text-underline-offset: 4px; width: max-content; max-width: 88vw; text-align: center; padding: 12px 0; }
+.blog-carthing { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 12px; font: 16px/1.25 'EB Garamond', Georgia, serif; color: #613321; text-decoration: none; text-underline-offset: 4px; width: max-content; max-width: 88vw; }
+.blog-carthing-title { display: block; font-size: 23px; color: #2a1a0a; }
+.blog-carthing:is(:hover, :focus-visible) .blog-carthing-title { text-decoration: underline; }

@@ -59,7 +59,7 @@ function Receipt({ id, restart }) {
         </span>
         <a
           href={
-            'mailto:mihirxsharma15@gmail.com?subject=Remove%20Photo%20Drop&body=Please%20remove%20submission%20' +
+            'mailto:mihirxsharma15@gmail.com?subject=Picture%20Frame%20photo%20removal&body=Please%20remove%20submission%20' +
             id
           }
         >

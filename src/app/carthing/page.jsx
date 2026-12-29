@@ -1,9 +1,26 @@
 import PhotoForm from './PhotoForm';
 import './carthing.css';
 
+const title = 'Picture Frame';
+const description = 'Send a one-time photo and note to my Spotify Car Thing.';
+const icon = '/picture-frame-icon.png';
+const image = {
+  url: 'https://mihirsharma.dev/picture-frame.png',
+  alt: 'A wooden picture frame holding a painting of a red-roofed cottage in the hills',
+};
+
 export const metadata = {
-  title: 'Photo Drop',
-  description: 'Send a one-time photo and note to my Spotify Car Thing.',
+  title,
+  description,
+  icons: { icon, apple: icon },
+  openGraph: {
+    title,
+    description,
+    url: 'https://mihirsharma.dev/carthing',
+    type: 'website',
+    images: [{ ...image, width: 800, height: 800, type: 'image/png' }],
+  },
+  twitter: { card: 'summary', title, description, images: [image] },
 };
 
 function Story() {
@@ -43,7 +60,7 @@ export default function CarThingPage() {
           are queued for deletion. Cleanup can take extra time. There’s no separate app backup.
         </p>
         <p>
-          For removal, <a href="mailto:mihirxsharma15@gmail.com?subject=Photo%20Drop%20removal">email me</a>{' '}
+          For removal, <a href="mailto:mihirxsharma15@gmail.com?subject=Picture%20Frame%20photo%20removal">email me</a>{' '}
           with your receipt. An offline frame receives removals when it reconnects.
         </p>
       </PhotoForm>
