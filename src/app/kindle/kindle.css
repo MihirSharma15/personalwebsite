@@ -204,6 +204,11 @@
   border-radius: 28px; background: var(--green); font-weight: 750; color: white;
 }
 .bl-action svg { width: 19px; height: 19px; }
+.bl .bl-direct {
+  display: inline-flex; margin-top: 16px; min-height: 46px; padding: 0 22px;
+  font-size: 15px; gap: 8px;
+}
+.bl-direct svg { width: 17px; height: 17px; }
 .bl-next-step { width: min(100%, 310px); animation: bl-in .22s var(--ease); }
 .bl-next-step .bl-action { width: 100%; padding: 8px 16px; }
 .bl-next-step .bl-new-tab { width: 16px; height: 16px; margin-left: -4px; }
@@ -259,6 +264,15 @@
 .bl-dialog input { width: 100%; border: 1px solid var(--line); padding: 12px; border-radius: 9px; background: #fff; }
 .bl-dialog .bl-action { margin-top: 22px; width: 100%; }
 .bl-dialog [role=alert] { color: #983c25; }
+.bl-transfer { overflow-wrap: anywhere; text-align: left; }
+.bl-transfer h2 { margin: 6px 30px 0 0; font-size: 28px; }
+.bl-transfer .bl-byline { margin: 6px 0 0; color: var(--muted); }
+.bl-transfer .bl-check { margin: 20px 0 0; width: 100%; }
+.bl-transfer .bl-check-facts p { margin-bottom: 0; color: inherit; }
+.bl-transfer .bl-spin { margin-top: 18px; }
+.bl-transfer .bl-action { padding: 8px 14px; text-decoration: none; }
+.bl-transfer .bl-source, .bl-transfer [role=status] { margin: 9px 0 0; text-align: center; }
+.bl-transfer [role=status] { font-size: 15px; text-wrap: balance; }
 .bl-notice { text-align: center; padding: 12px; }
 @media (hover:hover) {
   .bl-card a:hover .bl-cover { transform: translateY(-6px); box-shadow: 0 16px 23px -9px #362a1755, 0 3px 5px #362a171a; }
@@ -349,7 +363,7 @@
 
   .bl-meadow {
     --scene-height: 139px;
-    height: calc(var(--top) + 294px); align-items: start;
+    height: calc(var(--top) + 336px); align-items: start;
     transition: height .24s var(--ease);
   }
   .bl-search { width: min(var(--width), 490px); margin-top: calc(var(--top) + 73px); }
@@ -445,7 +459,7 @@
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 980px) {
   .bl { --bottom: calc(48px + env(safe-area-inset-bottom)); --columns: 4; }
   .bl-bar nav > *, .bl-bar nav button { flex-direction: row; gap: 8px; }
-  .bl-meadow { --scene-height: 33.3333vw; height: calc(var(--top) + 173px); }
+  .bl-meadow { --scene-height: 33.3333vw; height: calc(var(--top) + 216px); }
   .bl-search h1 { display: none; }
   .bl-search { width: 58%; }
   .bl-search form { margin-top: 0; }

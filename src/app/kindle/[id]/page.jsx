@@ -7,21 +7,18 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, FolderOpen, LoaderCircle, RefreshCw, Search, Send, Star, Upload, X } from 'lucide-react';
 import { books, kindleEditions } from '@/lib/kindle/shelf';
 import { decodeText } from '@/lib/kindle/metadata';
+import { accept, amazon, canShareEpub, epubFile, epubType, shareEpub } from '@/lib/kindle/sharing';
 import { availabilityState, guestSearchUrl, isBookPage, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
 import { Cover, LibraryContext, SaveButton } from '../Library';
 import BookCheck from '../BookCheck';
 
-const amazon = 'https://www.amazon.com/sendtokindle';
-const epubType = 'application/epub+zip';
 const emailLimit = 4_000_000;
 
 function deliveryMethod(setup, file, localFile) {
   if (!setup || !file) return null;
   if (setup.requiresCode && !setup.shareOnly) return 'setup';
   if (setup.configured && !setup.shareOnly && file.size <= emailLimit) return 'email';
-  try {
-    if (navigator.share && navigator.canShare?.({ files: [file] })) return 'share';
-  } catch { /* Amazon's upload page is available without native sharing. */ }
+  if (canShareEpub(file)) return 'share';
   return localFile ? 'amazon' : 'save';
 }
 
@@ -107,7 +104,7 @@ function Delivery({ book, setKindleUrl }) {
     setReport(result);
     if (result.level === 'invalid' || result.level === 'incomplete') return setState(result.level);
     setCopy({
-      file: new File([blob], book.title.replace(/[/\\]/g, '-') + '.epub', { type: epubType }),
+      file: epubFile(blob, book.title),
       localFile: local,
       source: local ? 'Your device' : source || 'Unknown'
     });
@@ -207,13 +204,9 @@ function Delivery({ book, setKindleUrl }) {
     setNoticeOpen(false);
     if (method === 'setup') return showSetup();
     if (method === 'share') {
-      try {
-        await navigator.share({ files: [file], title: book.title });
-        setShareResult('shared');
-      } catch (error) {
-        if (error.name === 'AbortError') setShareResult('closed');
-        else setState(localFile ? 'amazon' : 'save');
-      }
+      const result = await shareEpub(file, book.title);
+      if (result === 'unavailable') setState(localFile ? 'amazon' : 'save');
+      else setShareResult(result);
       return;
     }
     if (method !== 'email') return;
@@ -264,7 +257,6 @@ function Delivery({ book, setKindleUrl }) {
     : shareResult === 'shared'
       ? 'Finish in the Kindle app, then sync your Kindle over Wi-Fi.'
       : 'Choose Kindle in the share menu, then tap Send.';
-  const accept = '.epub,application/epub+zip';
 
   return (
     <div className="bl-delivery">

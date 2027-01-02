@@ -6,7 +6,12 @@ JijaReads can share an EPUB with the Kindle app on a phone or send it as an emai
 
 Phone sharing needs no setup code or pairing cookie. Anyone with the unlisted link can share a checked EPUB to their own device. Leave `KINDLE_ACCESS_CODE` unset for this mode. A standalone code from an older deployment is ignored. Set `KINDLE_WEB_LISTINGS=1` to enable signed-out listing metadata checks. Downloads and browser verification stay in the reader’s tab.
 
-Install the Kindle app and sign in with the same Amazon account registered on the Kindle. Open `/kindle` on the phone, search for a book and tap **Send to Kindle** when available. Choose **Kindle** in the share menu, turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi. **My Kindle** shows instructions and lets the reader choose a file from a book page.
+Install the Kindle app and sign in with the same Amazon account registered on the Kindle. Open `/kindle` on the phone.
+
+- **Already have an EPUB?** Tap **Send to Kindle** below the empty search bar. Choose an unprotected EPUB up to 25 MB and review the completeness check. This path skips catalog matching and edition-specific checks. The check runs on your device, and closing the review or waiting 15 minutes releases the temporary copy.
+- **Looking for a book?** Search for it and open its book page. A file chosen on that page must match the selected title and author.
+
+When ready, tap **Send to Kindle**. Choose **Kindle** in the share menu, turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi. If the browser can’t share files, the home screen flow opens Amazon’s Send to Kindle page, where you select the same EPUB again.
 
 ## Optional email delivery
 

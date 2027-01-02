@@ -122,11 +122,21 @@ export async function validateLocalEpub(bytes, book) {
 }
 
 const invalid = { level: 'invalid', reason: 'file' };
-const missing = { level: 'incomplete', reason: 'missingFile' };
+const illustration = /<(?:\w+:)?(?:img|image|use|path|rect|circle|ellipse|line|polyline|polygon)\b/i;
 
-// A null book is used only after the server has already matched the edition.
-// For a local selection, always require the selected book's author and title.
-export async function inspectLocalEpub(bytes, book, signal) {
+// A null catalog book means the server already matched this edition.
+// It still needs the same title-specific coverage checks.
+export function inspectLocalEpub(bytes, book, signal) {
+  return inspectArchive(bytes, { book, signal });
+}
+
+// Files opened independently have no catalog identity to assert. The caller
+// can use the filename when the package has no displayable title.
+export function inspectStandaloneEpub(bytes, signal) {
+  return inspectArchive(bytes, { book: null, standalone: true, signal });
+}
+
+async function inspectArchive(bytes, { book, standalone, signal }) {
   let matched = false;
   try {
     signal?.throwIfAborted();
@@ -138,16 +148,25 @@ export async function inspectLocalEpub(bytes, book, signal) {
     const path = list(container.rootfiles.rootfile)[0]['@_full-path'];
     const { package: pkg } = metadata(files.get(path));
     const title = epubTitle(pkg.metadata);
-    if (list(pkg.metadata.title).some(t => partialTitle.test(text(t)))) {
-      return { level: 'incomplete', reason: 'sample' };
+    const titles = list(pkg.metadata?.title).map(text);
+    const details = {};
+    if (standalone) {
+      const name = title || titles.find(t => t.trim() && t.length <= 1024);
+      const author = list(pkg.metadata?.creator).map(text).find(t => t.trim() && t.length <= 1024);
+      if (name) details.title = name.replace(/\s+/g, ' ').trim();
+      if (author) details.author = author.replace(/\s+/g, ' ').trim();
     }
-    if (!title) return invalid;
+    if (titles.some(t => partialTitle.test(t))) {
+      return { ...details, level: 'incomplete', reason: 'sample' };
+    }
+    if (!title && !standalone) return invalid;
     if (book && (!matchesEditionTitle(title, book.title) ||
         !list(pkg.metadata.creator).some(c => matchesAuthor(text(c), book.author)))) {
       return { level: 'invalid', reason: 'identity' };
     }
     matched = true;
 
+    const missing = { ...details, level: 'incomplete', reason: 'missingFile' };
     const items = list(pkg.manifest.item);
     const manifest = new Map(items.map(item => [item['@_id'], item]));
     const refs = list(pkg.spine.itemref);
@@ -163,7 +182,8 @@ export async function inspectLocalEpub(bytes, book, signal) {
       spine.add(name);
     }
     const documents = new Map();
-    const coverage = coverageCheck(title);
+    const coverage = standalone ? null : coverageCheck(title);
+    let hasContent = false;
     let lastYield = Date.now(), missingAssets = 0, totalIds = 0;
     async function yieldToReader() {
       if (Date.now() - lastYield < 18) return;
@@ -176,6 +196,7 @@ export async function inspectLocalEpub(bytes, book, signal) {
       totalIds += doc.ids.size + doc.toc.length + doc.pageLinks.length + doc.pages.length + doc.chapters.length;
       check(totalIds <= 200_000);
       documents.set(name, doc);
+      return doc;
     }
     for (const name of spine) {
       const chapter = read(files.get(name), 4_000_000);
@@ -183,9 +204,12 @@ export async function inspectLocalEpub(bytes, book, signal) {
       if (!body) return missing;
       const start = body.index + body[0].length;
       const end = chapter.lastIndexOf('</' + body[1] + '>');
-      if (end <= start || !chapter.slice(start, end).trim()) return missing;
+      const content = chapter.slice(start, end).trim();
+      if (end <= start || !content) return missing;
       coverage?.add(chapter);
-      inspect(name, chapter);
+      const doc = inspect(name, chapter);
+      // A picture book can have no prose, and a poem can be extremely short.
+      if (standalone) hasContent ||= doc.words > 0 || illustration.test(content);
       await yieldToReader();
     }
     // Navigation files often sit outside the spine, especially EPUB 2 NCX.
@@ -202,7 +226,9 @@ export async function inspectLocalEpub(bytes, book, signal) {
       read(entry, 96_000_000, true);
       await yieldToReader();
     }
-    return assessBook({ documents, files, spine, missingAssets, coverage });
+    const report = assessBook({ documents, files, spine, missingAssets, coverage });
+    if (standalone && !hasContent && report.level !== 'incomplete') return missing;
+    return { ...report, ...details };
   } catch {
     signal?.throwIfAborted();
     return matched ? { level: 'invalid', reason: 'damaged' } : invalid;

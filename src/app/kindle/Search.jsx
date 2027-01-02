@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Search as Magnifier, X } from 'lucide-react';
 import { books } from '@/lib/kindle/shelf';
 import { workKey } from '@/lib/kindle/metadata';
 import { BookCard, LibraryContext, useReadingPosition } from './Library';
+import SendEpub from './SendEpub';
 
 function Row({ title, items }) {
   const list = useRef(null);
@@ -130,6 +131,7 @@ export default function Search({ fiction }) {
               maxLength={180} autoComplete="off" value={query} onChange={e => edit(e.target.value)} />
             {query && <button type="button" className="bl-icon" onClick={() => { edit(''); input.current.focus({ preventScroll: true }); }} aria-label="Clear search"><X /></button>}
           </form>
+          {!term && <SendEpub />}
         </div>
       </section>
       <div className="bl-content bl-shelves">
