@@ -1,7 +1,7 @@
 import { Inflate } from 'fflate';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { fold, matchesEditionTitle } from './metadata.js';
-import { epubTitle, partialTitle } from './epub-title.js';
+import { epubAuthors, epubTitles, partialTitle } from './epub-title.js';
 import { coverageCheck } from './coverage.js';
 import { inspectDocument } from './book-document.js';
 import { assessBook, bookPath } from './completeness.js';
@@ -147,14 +147,15 @@ async function inspectArchive(bytes, { book, standalone, signal }) {
     const { container } = metadata(files.get('META-INF/container.xml'));
     const path = list(container.rootfiles.rootfile)[0]['@_full-path'];
     const { package: pkg } = metadata(files.get(path));
-    const title = epubTitle(pkg.metadata);
+    const { title, mainTitle } = epubTitles(pkg.metadata) || {};
     const titles = list(pkg.metadata?.title).map(text);
     const details = {};
     if (standalone) {
       const name = title || titles.find(t => t.trim() && t.length <= 1024);
-      const author = list(pkg.metadata?.creator).map(text).find(t => t.trim() && t.length <= 1024);
+      const author = epubAuthors(pkg.metadata);
       if (name) details.title = name.replace(/\s+/g, ' ').trim();
-      if (author) details.author = author.replace(/\s+/g, ' ').trim();
+      if (mainTitle && mainTitle !== title) details.mainTitle = mainTitle;
+      if (author) details.author = author;
     }
     if (titles.some(t => partialTitle.test(t))) {
       return { ...details, level: 'incomplete', reason: 'sample' };

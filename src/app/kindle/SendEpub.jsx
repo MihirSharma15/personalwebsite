@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, FolderOpen, LoaderCircle, Send, X } from 'lucide-react';
 import { accept, amazon, canShareEpub, epubFile, shareEpub } from '@/lib/kindle/sharing';
+import { kindleTitle } from '@/lib/kindle/metadata';
 import BookCheck from './BookCheck';
+import KindleFields, { shareHint } from './KindleFields';
 
 async function checkFile(upload, signal) {
   const { inspectStandaloneEpub, MAX_LOCAL_EPUB_BYTES } = await import('@/lib/kindle/local-epub');
@@ -16,7 +18,7 @@ async function checkFile(upload, signal) {
       ? 'This file may be damaged. Try a fresh copy.'
       : 'We couldn’t read this file. Choose an unprotected EPUB.' };
   }
-  const title = report.title || upload.name.replace(/\.epub$/i, '').trim() || 'Your EPUB';
+  const title = kindleTitle(report.mainTitle || report.title || upload.name);
   if (report.level !== 'likely' && report.level !== 'uncertain') return { title, report };
 
   // Share exactly the bytes we inspected, even if the original file changes.
@@ -110,7 +112,8 @@ export default function SendEpub() {
               ? <>Can’t find Kindle? <a href={amazon} target="_blank" rel="noopener noreferrer">Send through Amazon</a>.</>
               : result === 'shared'
                 ? 'Finish in the Kindle app, then sync your Kindle over Wi-Fi.'
-                : 'Choose Kindle in the share menu, then tap Send.'}</p>
+                : shareHint}</p>
+          <KindleFields title={title} author={report.author} />
         </>}
         <input type="file" ref={retryPicker} hidden accept={accept} onChange={choose} />
       </div>

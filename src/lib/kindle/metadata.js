@@ -55,6 +55,14 @@ function withoutSubtitle(title) {
   return title.slice(0, split);
 }
 
+// Only shorten the handoff label. Identity checks still see the complete title.
+export function kindleTitle(value) {
+  const title = decodeText(value).replace(/(?:\s*\.epub)+$/i, '').trim();
+  // Keep short titles with meaningful punctuation, e.g. 2001: A Space Odyssey.
+  const main = title.length > 45 ? withoutSubtitle(title) : null;
+  return main?.trim() || title || 'Your EPUB';
+}
+
 export function matchesEditionTitle(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const left = a.trim();

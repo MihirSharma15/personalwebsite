@@ -84,7 +84,8 @@ function Setup({ setup, close, setSetup, bookActionsRef }) {
           </form>
         ) : setup.shareOnly || !setup.configured ? <>
           <p>Sign in to the Kindle app on your phone with the same Amazon account as your Kindle.</p>
-          <p>Tap <b>Send to Kindle</b> on a ready book, choose <b>Kindle</b> in the share menu and confirm. Sync your Kindle over Wi-Fi.</p>
+          <p>Tap <b>Send to Kindle</b> and choose <b>Kindle</b> in the share menu. You can tap <b>Copy author</b> first to save typing.</p>
+          <p>If Kindle shows your name, paste the writer’s name into <b>Author</b>. Remove .epub from <b>Title</b> if it appears. Tap <b>Send</b> and sync over Wi-Fi.</p>
           <p>On a computer, save the EPUB and upload it to <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Amazon’s Send to Kindle</a>.</p>
         </> : <>
           <p><Check size={18}/> This browser is ready to send books.</p>

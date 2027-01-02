@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, FolderOpen, LoaderCircle, RefreshCw, Search, Send, Star, Upload, X } from 'lucide-react';
 import { books, kindleEditions } from '@/lib/kindle/shelf';
-import { decodeText } from '@/lib/kindle/metadata';
+import { decodeText, kindleTitle } from '@/lib/kindle/metadata';
 import { accept, amazon, canShareEpub, epubFile, epubType, shareEpub } from '@/lib/kindle/sharing';
 import { availabilityState, guestSearchUrl, isBookPage, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
 import { Cover, LibraryContext, SaveButton } from '../Library';
 import BookCheck from '../BookCheck';
+import KindleFields, { shareHint } from '../KindleFields';
 
 const emailLimit = 4_000_000;
 
@@ -55,6 +56,7 @@ function EpubHelp({ author, href, importing, retryable, onOpen, onPick }) {
 }
 
 function Delivery({ book, setKindleUrl }) {
+  const title = kindleTitle(book.title);
   const { setup, showSetup, closeSetup, bookActions, setSetup } = useContext(LibraryContext);
   const [state, setState] = useState('checking');
   const [copy, setCopy] = useState(null);
@@ -104,12 +106,12 @@ function Delivery({ book, setKindleUrl }) {
     setReport(result);
     if (result.level === 'invalid' || result.level === 'incomplete') return setState(result.level);
     setCopy({
-      file: epubFile(blob, book.title),
+      file: epubFile(blob, title),
       localFile: local,
       source: local ? 'Your device' : source || 'Unknown'
     });
     setState('ready');
-  }, [book]);
+  }, [book, title]);
 
   const receive = useCallback(async (response, signal) => {
     if (!response.ok || response.headers.get('content-type') !== epubType) throw new Error();
@@ -204,14 +206,14 @@ function Delivery({ book, setKindleUrl }) {
     setNoticeOpen(false);
     if (method === 'setup') return showSetup();
     if (method === 'share') {
-      const result = await shareEpub(file, book.title);
+      const result = await shareEpub(file, title);
       if (result === 'unavailable') setState(localFile ? 'amazon' : 'save');
       else setShareResult(result);
       return;
     }
     if (method !== 'email') return;
     const data = new FormData();
-    data.append('title', book.title);
+    data.append('title', title);
     data.append('file', file);
     setError('');
     setState('sending');
@@ -252,11 +254,11 @@ function Delivery({ book, setKindleUrl }) {
   const step = method || state;
   const pick = () => picker.current?.click();
   const amazonLink = <a href={amazon} target="_blank" rel="noopener noreferrer">Amazon’s Send to Kindle <ArrowUpRight size={15} /></a>;
-  const shareHint = shareResult === 'closed'
+  const shareMessage = shareResult === 'closed'
     ? <>Can’t find Kindle? {localFile ? amazonLink : <button onClick={() => setState('save')}>Use Amazon instead</button>}</>
     : shareResult === 'shared'
       ? 'Finish in the Kindle app, then sync your Kindle over Wi-Fi.'
-      : 'Choose Kindle in the share menu, then tap Send.';
+      : shareHint;
 
   return (
     <div className="bl-delivery">
@@ -305,7 +307,7 @@ function Delivery({ book, setKindleUrl }) {
           expired: <>The temporary copy expired. <button onClick={() => setState('checking')}>Look again</button></>,
           setup: 'Connect your browser to send by email.',
           email: 'Ready to send',
-          share: shareHint,
+          share: shareMessage,
           discover: listing.state === 'verify'
             ? 'Complete the check on Z-Library, then come back with your EPUB.'
             : matched ? 'Save the EPUB on Z-Library, then return here.' : 'No ready EPUB found. You can search Z-Library in a new tab.',
@@ -324,6 +326,8 @@ function Delivery({ book, setKindleUrl }) {
             {!localFile && <button onClick={download}>Save again</button>}</>
         })[step]}
       </div>
+      {file && ['share', 'amazon', 'save'].includes(step) &&
+        <KindleFields title={title} author={[book.author, ...(book.coauthors || [])].join(', ')} />}
       {(discover || importing || retryable) && href && <EpubHelp author={book.author} href={href}
         importing={importing} retryable={retryable} onOpen={openListing} onPick={pick} />}
       {bookActions && (!file || report?.level === 'uncertain') && !checking &&

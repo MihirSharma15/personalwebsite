@@ -11,7 +11,9 @@ Install the Kindle app and sign in with the same Amazon account registered on th
 - **Already have an EPUB?** Tap **Send to Kindle** below the empty search bar. Choose an unprotected EPUB up to 25 MB and review the completeness check. This path skips catalog matching and edition-specific checks. The check runs on your device, and closing the review or waiting 15 minutes releases the temporary copy.
 - **Looking for a book?** Search for it and open its book page. A file chosen on that page must match the selected title and author.
 
-When ready, tap **Send to Kindle**. Choose **Kindle** in the share menu, turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi. If the browser can’t share files, the home screen flow opens Amazon’s Send to Kindle page, where you select the same EPUB again.
+If Kindle usually fills in your own name, tap **Copy author** before **Send to Kindle**. Choose **Kindle** in the share menu. Paste the writer’s name in **Author** and remove any .epub ending from **Title**. Turn on **Add to your library** if shown and tap **Send**. Sync the Kindle over Wi-Fi. If the browser can’t share files, the home screen flow opens Amazon’s Send to Kindle page, where you select the same EPUB again.
+
+JijaReads uses the main title for the filename when the EPUB labels its subtitle separately. The file keeps its .epub extension so the phone can recognize it. Amazon controls the editable fields in its app. **Copy title** copies the clean title without an extension. The copy buttons use the clipboard only when tapped and leave the EPUB contents unchanged.
 
 ## Optional email delivery
 

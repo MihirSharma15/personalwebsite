@@ -37,7 +37,20 @@ test('standalone inspection allows missing display metadata and respects title r
     '<dc:title id="sub">A Journal</dc:title><dc:title id="main">Blue Morning</dc:title>' +
     '<meta refines="#main" property="title-type">main</meta>' +
     '<meta refines="#sub" property="title-type">subtitle</meta>'));
-  assert.equal((await inspectStandaloneEpub(refined)).title, 'Blue Morning: A Journal');
+  const { title, mainTitle } = await inspectStandaloneEpub(refined);
+  assert.equal(title, 'Blue Morning: A Journal');
+  assert.equal(mainTitle, 'Blue Morning');
+});
+
+test('the author field uses credited writers and excludes other contributors', async () => {
+  const credited = withPackage(xml => xml.replace(/<dc:creator>.*<\/dc:creator>/,
+    '<dc:creator id="translator">Sky Reed</dc:creator>' +
+    '<dc:creator id="writer">Robin May</dc:creator>' +
+    '<dc:creator opf:role="ill">Lee Wood</dc:creator>' +
+    '<dc:creator opf:role="aut">Wren Park</dc:creator>' +
+    '<meta refines="#writer" property="role">aut</meta>' +
+    '<meta refines="#translator" property="role">trl</meta>'));
+  assert.equal((await inspectStandaloneEpub(credited)).author, 'Robin May, Wren Park');
 });
 
 for (const book of [

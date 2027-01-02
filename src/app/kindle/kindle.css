@@ -273,6 +273,15 @@
 .bl-transfer .bl-action { padding: 8px 14px; text-decoration: none; }
 .bl-transfer .bl-source, .bl-transfer [role=status] { margin: 9px 0 0; text-align: center; }
 .bl-transfer [role=status] { font-size: 15px; text-wrap: balance; }
+.bl-kindle-fields > div:first-child { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 3px; }
+.bl .bl-kindle-fields button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  font-size: 14px; font-weight: 750; color: var(--green); padding: 0 4px;
+}
+.bl-kindle-fields [aria-live] { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.bl-transfer .bl-kindle-fields [aria-live] { text-align: center; }
+.bl-kindle-fields b { user-select: all; -webkit-user-select: all; }
+.bl-transfer .bl-kindle-fields > div:first-child { justify-content: center; }
 .bl-notice { text-align: center; padding: 12px; }
 @media (hover:hover) {
   .bl-card a:hover .bl-cover { transform: translateY(-6px); box-shadow: 0 16px 23px -9px #362a1755, 0 3px 5px #362a171a; }
@@ -432,6 +441,8 @@
   .bl-check, .bl-delivery:has(.bl-check) .bl-next-step { width: 100%; }
   .bl-delivery .bl-action { width: 100%; }
   .bl-delivery [role=status] { text-align: center; margin-top: 10px; }
+  .bl-kindle-fields > div:first-child { justify-content: center; }
+  .bl-kindle-fields [aria-live] { text-align: center; }
   .bl-next-step { width: 100%; }
   .bl-epub-help summary, .bl-instructions :is(a,button) { margin-inline: auto; }
   .bl .bl-upload { margin: 4px auto 0; }

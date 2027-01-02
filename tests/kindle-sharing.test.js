@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canShareEpub, epubFile, shareEpub } from '../src/lib/kindle/sharing.js';
+import { kindleTitle } from '../src/lib/kindle/metadata.js';
 import { makeEpub } from './epub-fixture.js';
+
+test('Kindle labels omit file extensions and long subtitles without dropping book numbers', () => {
+  const title = 'Everything Is Tuberculosis';
+  const subtitle = 'The History and Persistence of Our Deadliest Infection';
+  for (const separator of [': ', ' — ', ' - ']) {
+    assert.equal(kindleTitle(title + separator + subtitle + '.epub'), title);
+  }
+  assert.equal(kindleTitle('  A &amp; B.EPUB.epub  '), 'A & B');
+  assert.equal(kindleTitle('.epub'), 'Your EPUB');
+  assert.equal(kindleTitle('2001: A Space Odyssey'), '2001: A Space Odyssey');
+  assert.equal(kindleTitle('The 12:30 Train: A Very Long Subtitle About Railways'), 'The 12:30 Train');
+  const volume = 'The Chronicles of the Lantern Orchard: Volume III';
+  assert.equal(kindleTitle(volume), volume);
+});
 
 test('sharing preserves the checked EPUB bytes with a phone-friendly filename', async () => {
   const bytes = makeEpub();
@@ -11,6 +26,7 @@ test('sharing preserves the checked EPUB bytes with a phone-friendly filename', 
   assert.ok(Buffer.byteLength(file.name) <= 255);
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
   assert.equal(epubFile(new Blob([bytes]), 'Blue Morning').name, 'Blue Morning.epub');
+  assert.equal(epubFile(bytes, 'Blue Morning.EPUB.epub').name, 'Blue Morning.epub');
 });
 
 test('sharing checks support first and distinguishes cancellation from an unavailable share menu', async t => {
@@ -32,6 +48,12 @@ test('sharing checks support first and distinguishes cancellation from an unavai
   const result = shareEpub(file, title);
   assert.deepEqual(calls, [{ files: [file], title }]);
   assert.equal(await result, 'shared');
+  for (const apple of [{ vendor: 'Apple Computer, Inc.' }, { userAgent: 'Mozilla/5.0 (iPhone)' }]) {
+    browser.vendor = apple.vendor;
+    browser.userAgent = apple.userAgent;
+    assert.equal(await shareEpub(file, title), 'shared');
+    assert.deepEqual(calls.at(-1), { files: [file] });
+  }
   browser.share = async () => { throw new DOMException('Cancelled', 'AbortError'); };
   assert.equal(await shareEpub(file, title), 'closed');
   browser.share = () => { throw new TypeError(); };
