@@ -1,16 +1,17 @@
+import { decodeHTMLStrict } from 'entities/decode';
+
 export const fold = (s) => s.normalize('NFKD').toLowerCase()
   .replace(/[\p{M}.'’]/gu, '')
   .replace(/&/g, ' and ')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+export function decodeText(text = '') {
+  // Normalize spaces after decoding, including &nbsp;, &#160; and &#xa0;.
+  return decodeHTMLStrict(text).replace(/\s+/g, ' ').trim();
+}
+
 export function plainText(html = '') {
-  // Provider descriptions are HTML. Only pass plain text to the reader.
-  const entities = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>', nbsp: ' ', rsquo: '’', lsquo: '‘', mdash: '—', hellip: '…' };
-  return html.replace(/<[^>]+>/g, ' ')
-    .replace(/&(#\d+|[a-z]+);/gi, (match, name) =>
-      name.startsWith('#') && Number(name.slice(1)) <= 0x10ffff
-        ? String.fromCodePoint(Number(name.slice(1))) : (entities[name] ?? match))
-    .replace(/\s+/g, ' ').trim().slice(0, 5000);
+  return decodeText(html.replace(/<[^>]+>/g, ' ')).slice(0, 5000);
 }
 
 const atomicName = 'Atomic Habits';

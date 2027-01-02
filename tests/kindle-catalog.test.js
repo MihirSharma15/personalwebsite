@@ -169,6 +169,23 @@ test('Apple lists preserve surname-first names and suffixes as part of a single 
   assert.deepEqual(credits(3), ['Kurt Vonnegut, Jr.', 'Jane Doe', 'Alex Green']);
 });
 
+test('Apple and Goodreads descriptions decode hexadecimal, decimal and named HTML references', async t => {
+  mockResults(t, {
+    apple: [{
+      trackId: 6443053161, trackName: 'The Book of Delights', artistName: 'Ross Gay',
+      description: '<b>The </b><i>New York Times </i>bestselling book&#xa0;of essays celebrating&#xa0;ordinary delights<br />Ross Gay&#X2019;s essays'
+    }],
+    goodreads: [{
+      bookId: '42', title: 'More Delights', author: { name: 'Ross Gay' },
+      description: { html: '&ldquo;One&#160;&amp;&nbsp;two&rdquo; &mdash; &#x1F33F;' }
+    }]
+  });
+  const { books } = await (await search('Ross Gay')).json();
+  const description = id => books.find(book => book.id === id).description;
+  assert.equal(description('apple-6443053161'), 'The New York Times bestselling book of essays celebrating ordinary delights Ross Gay’s essays');
+  assert.equal(description('gr-42'), '“One & two” — 🌿');
+});
+
 test('search keeps relevant titles beyond 30 even when none has a known EPUB', async t => {
   const author = 'Hester Alderwick';
   const titles = Array.from({ length: 36 }, (_, i) => 'The Long Crossing, Volume ' + (i + 1));

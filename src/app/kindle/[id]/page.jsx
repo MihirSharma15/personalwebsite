@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Download, FolderOpen, LoaderCircle, RefreshCw, Search, Send, Star, Upload, X } from 'lucide-react';
 import { books, kindleEditions } from '@/lib/kindle/shelf';
+import { decodeText } from '@/lib/kindle/metadata';
 import { availabilityState, guestSearchUrl, isBookPage, rememberGuestReturn, takeGuestReturn } from '@/lib/kindle/guest-search';
 import { Cover, LibraryContext, SaveButton } from '../Library';
 import BookCheck from '../BookCheck';
@@ -345,6 +346,8 @@ function Delivery({ book, setKindleUrl }) {
 function Book({ book }) {
   const [expanded, setExpanded] = useState(false);
   const [kindleUrl, setKindleUrl] = useState(null);
+  // Previously saved books may still contain escaped characters.
+  const description = decodeText(book.description || '');
   const q = encodeURIComponent(book.title + ' ' + book.author);
   const goodreads = book.goodreadsId ? 'https://www.goodreads.com/book/show/' + book.goodreadsId : 'https://www.goodreads.com/search?q=' + q;
   const publisherPage = book.publisherPage?.startsWith('https://giganotosaurus.org/') && book.publisherPage;
@@ -364,9 +367,9 @@ function Book({ book }) {
           {book.story && <span>Short fiction</span>}
           {book.pages && <span>{book.pages} pages</span>}
         </div>
-        {book.description && <p className="bl-summary">
-          {expanded || book.description.length <= 360 ? book.description : book.description.slice(0, 360).replace(/\s+\S*$/, '') + '…'}
-          {book.description.length > 360 && <> <button onClick={() => setExpanded(!expanded)}>{expanded ? 'Less' : 'More'}</button></>}
+        {description && <p className="bl-summary">
+          {expanded || description.length <= 360 ? description : description.slice(0, 360).replace(/\s+\S*$/, '') + '…'}
+          {description.length > 360 && <> <button onClick={() => setExpanded(!expanded)}>{expanded ? 'Less' : 'More'}</button></>}
         </p>}
         <p className="bl-external">
           <a href={goodreads} target="_blank" rel="noreferrer">Goodreads <ArrowUpRight /></a>
